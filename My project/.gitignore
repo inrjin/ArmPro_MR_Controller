@@ -7,6 +7,8 @@
 [Ll]ogs/
 [Mm]emoryCaptures/
 [Uu]serSettings/
+.utmp/
+mono_crash.*
 
 # Visual Studio / C#
 *.csproj

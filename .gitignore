@@ -2,3 +2,6 @@
 __pycache__/
 *.pyc
 TestResults/
+.DS_Store
+.utmp/
+mono_crash.*

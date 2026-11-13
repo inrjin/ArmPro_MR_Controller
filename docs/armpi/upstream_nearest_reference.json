@@ -1,0 +1,32 @@
+{
+  "repository": "https://github.com/Ksyear/ArmPro_Cpp_ROS2",
+  "ref": "feat/arm-target-nearest-logind",
+  "commit": "4ab02adc9cc35542f6b8532dd98c85d92129b36c",
+  "commit_created_at": "2026-11-12T09:29:07Z",
+  "main_head_at_review": "46a7eeefaca090f0efa01f42940b428f2fa032af",
+  "sources": [
+    {
+      "path": "ros2_ws/src/armpi_kinematics/include/armpi_kinematics/reachability.hpp",
+      "blob": "c37a7f1f63ef72fc6cba09133967714d47fb0974"
+    },
+    {
+      "path": "ros2_ws/src/armpi_kinematics/src/reachability.cpp",
+      "blob": "5e5c42bd2e090955190fb370c34cf813df1f139c"
+    },
+    {
+      "path": "clients/vr_handoff/ArmPiV3Messages.cs",
+      "blob": "d5fdfdd5264b1bf7abd4c5592c5df2cd3897edc1"
+    },
+    {
+      "path": "docs/08_VR_HANDOFF_KO.md",
+      "blob": "5ad01cc54ec070dc68482e36aa61a9c7449ae54c"
+    }
+  ],
+  "wire_protocol": 3,
+  "policy": "nearest",
+  "workspace_or_joint_limits_expanded": false,
+  "robot_policy_advertised_in_telemetry": false,
+  "unity_scene_policy": "RobotNearest",
+  "local_projector_role": "advisory preview only",
+  "backend_deployed_by_agent": false
+}

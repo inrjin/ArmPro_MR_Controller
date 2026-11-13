@@ -1,0 +1,1933 @@
+diff --git a/clients/vr_handoff/ArmPiV3Messages.cs b/clients/vr_handoff/ArmPiV3Messages.cs
+index e14fbdc..dddd0ab 100644
+--- a/clients/vr_handoff/ArmPiV3Messages.cs
++++ b/clients/vr_handoff/ArmPiV3Messages.cs
+@@ -109,6 +109,24 @@ namespace ArmPi.V3
+     /// </summary>
+     public static class ArmPiV3Json
+     {
++        // Capability-gated additive v3 extension; q1..q4 rad, configured joint5 fixed.
++        // Neutral retains strict types but does not apply a motion goal.
++        public static string ArmJointCommand(string clientId, long sequence, bool controlActive, double[] joints, double gripper)
++        {
++            CheckIdentity(clientId, sequence);
++            if (joints == null || joints.Length != 4 || !ArmPiV3.IsFinite(gripper) || gripper < 0 || gripper > 1)
++                throw new ArgumentException("Four joint radians and gripper 0..1 are required.");
++            var sb = new StringBuilder(256);
++            sb.Append("{\"protocol\":3,\"type\":\"arm_joint_command\",\"client_id\":\"").Append(clientId)
++                .Append("\",\"sequence\":").Append(sequence.ToString(CultureInfo.InvariantCulture))
++                .Append(",\"control_active\":").Append(controlActive ? "true" : "false").Append(",\"joints\":[");
++            for (int i = 0; i < 4; i++) {
++                if (!ArmPiV3.IsFinite(joints[i])) throw new ArgumentException("Joint radians must be finite.");
++                if (i > 0) sb.Append(',');
++                sb.Append(joints[i].ToString("R", CultureInfo.InvariantCulture));
++            }
++            return sb.Append("],\"gripper\":").Append(gripper.ToString("R", CultureInfo.InvariantCulture)).Append('}').ToString();
++        }
+         /// <summary>차체 command (정확히 8필드). controlActive=false 이면 세 축을 0 으로 보낸다(차체 중립).</summary>
+         public static string Command(string clientId, long sequence, bool controlActive,
+                                      double forward, double strafe, double turn)
+diff --git a/clients/vr_handoff/selftest/Program.cs b/clients/vr_handoff/selftest/Program.cs
+index ca21019..1cd4207 100644
+--- a/clients/vr_handoff/selftest/Program.cs
++++ b/clients/vr_handoff/selftest/Program.cs
+@@ -61,6 +61,13 @@ internal static class Program
+     static void OfflineTests()
+     {
+         const string cid = "d8b27f10-09a8-4c21-b649-1e7058d46b72";
++        string joint = ArmPiV3Json.ArmJointCommand(cid, 122, false, new double[] { 0, 0.5, -1, 0.2 }, 0.3);
++        Check(joint.Contains("\"type\":\"arm_joint_command\"") && joint.Contains("\"joints\":[0,0.5,-1,0.2]"),
++            "additive joint packet exact radians and typed neutral", joint);
++        bool invalidJoint = false;
++        try { ArmPiV3Json.ArmJointCommand(cid, 1, true, new[] { 0.0, double.NaN, 0.0, 0.0 }, 0); }
++        catch (ArgumentException) { invalidJoint = true; }
++        Check(invalidJoint, "joint packet NaN rejected");
+ 
+         // JSON 만들기
+         string cmd = ArmPiV3Json.Command(cid, 123, true, 0.6, 0.0, -0.3);
+diff --git a/docs/01_PROTOCOL_V3_SPEC.md b/docs/01_PROTOCOL_V3_SPEC.md
+index 0329c04..541c3fa 100644
+--- a/docs/01_PROTOCOL_V3_SPEC.md
++++ b/docs/01_PROTOCOL_V3_SPEC.md
+@@ -141,3 +141,8 @@ v2에서 바뀌지 않은 규칙은 v2 문서를 그대로 따른다. 이 문서
+ | `/armpi/arm/home` | std_srvs/Trigger | → 로봇 | 팔 기본 자세(비상정지·조종 중엔 거부) |
+ | `/armpi/arm/joint_debug` | sensor_msgs/JointState | → 로봇 | 디버그용 관절 직접 지정(조종 세션이 없을 때만) |
+ | 카메라 | HTTP MJPEG | 로봇 → | `http://<IP>:8080/stream?topic=/usb_cam/image_raw&type=ros_compressed` |
++# Additive joint extension
++
++The local capability-gated `arm_joint_command_v1` extension is specified in
++[12_JOINT_EXTENSION_V1.md](12_JOINT_EXTENSION_V1.md). Existing packet/ACK/discovery
++schemas below remain unchanged.
+diff --git a/docs/02_ROS2_INTERFACES.md b/docs/02_ROS2_INTERFACES.md
+index 8579fe0..dbf66c5 100644
+--- a/docs/02_ROS2_INTERFACES.md
++++ b/docs/02_ROS2_INTERFACES.md
+@@ -95,3 +95,9 @@ struct Workspace { double x_min, x_max, y_min, y_max, z_min, z_max; };
+ bool inside(const Workspace& w, const Pose& p);
+ }  // namespace armpi_kinematics
+ ```
++# Additive joint interface
++
++`/armpi/arm/joint_target` uses `armpi_interfaces/msg/ArmJointTarget` (Header,
++active, positions[4] radians, gripper[0,1]). See
++[12_JOINT_EXTENSION_V1.md](12_JOINT_EXTENSION_V1.md) for capability, mode-neutral,
++STOP/recovery and verification details. This formal path is separate from diagnostics.
+diff --git a/protocol_v3/armpi_v3_client.py b/protocol_v3/armpi_v3_client.py
+index 00e2c13..45d3050 100644
+--- a/protocol_v3/armpi_v3_client.py
++++ b/protocol_v3/armpi_v3_client.py
+@@ -48,6 +48,25 @@ ARM_TARGET_REJECTS = ("workspace_limit", "ik_unreachable")
+ EVENT_TYPES = ("emergency_stop", "clear_emergency", "disconnect")
+ ACK_KEYS = ("protocol", "type", "client_id", "sequence", "accepted", "reason", "emergency_stop", "state")
+ 
++
++def encode_arm_joint_command(client_id, sequence, control_active, joints, gripper):
++    """Additive codec only; caller must negotiate both capabilities and typed neutral.
++
++    The existing Cartesian V3Client API and auto-rearm behavior are unchanged.
++    The Unity adapter owns the stricter new-grab/mode session for VR.
++    """
++    if str(uuid.UUID(client_id)) != client_id.lower() or client_id.lower() == str(uuid.UUID(int=0)):
++        raise ValueError("non-nil canonical UUID required")
++    if type(sequence) is not int or not 0 <= sequence <= MAX_SEQUENCE or type(control_active) is not bool:
++        raise ValueError("invalid sequence or active flag")
++    if type(joints) not in (list, tuple) or len(joints) != 4 or any(type(v) not in (int, float) or not math.isfinite(v) for v in joints):
++        raise ValueError("four finite joint radians required")
++    if type(gripper) not in (int, float) or not math.isfinite(gripper) or not 0 <= gripper <= 1:
++        raise ValueError("gripper must be 0..1")
++    return json.dumps(dict(protocol=3, type="arm_joint_command", client_id=client_id, sequence=sequence,
++                           control_active=control_active, joints=list(joints), gripper=gripper),
++                      separators=(",", ":"), allow_nan=False).encode("utf-8")
++
+ # 팔 기본 자세(설정으로 바꿀 수 있음). 링크 길이가 placeholder 인 지금은 IK 가 풀리는 보수적 위치를 골랐다.
+ DEFAULT_HOME = {"x": 0.1047, "y": 0.0, "z": 0.0753, "pitch": -1.0263, "gripper": 0.0}  # 기본 자세의 FK
+ 
+diff --git a/protocol_v3/conformance_test.py b/protocol_v3/conformance_test.py
+index 66831d8..4a95981 100644
+--- a/protocol_v3/conformance_test.py
++++ b/protocol_v3/conformance_test.py
+@@ -1204,6 +1204,40 @@ class T10Conditions(Base):
+             rb.close()
+ 
+ 
++class T11JointExtension(Base):
++    def setUp(self):
++        super().setUp()
++        if not getattr(CFG, "joint_extension", False):
++            self.skipTest("Opt-in additive joint extension; use --joint-extension after capability confirmation")
++
++    def joint(self, peer, active, joints=None):
++        q = joints if joints is not None else [0, math.pi / 6, -78 * math.pi / 180, -100.8 * math.pi / 180]
++        seq = peer.next_seq()
++        return peer.request(json.dumps(dict(protocol=3, type="arm_joint_command", client_id=peer.cid,
++            sequence=seq, control_active=active, joints=q, gripper=0.2)).encode(), seq)
++
++    @NORMAL
++    def test_01_joint_mode_requires_typed_neutral_and_preserves_base_channel(self):
++        p = self.peer()
++        self.claim(p)
++        self.assertAck(self.joint(p, True), False, "neutral_required")
++        self.assertAck(self.joint(p, False), True, "ok", "idle")
++        self.assertAck(self.joint(p, True), True, "ok", "active")
++        self.assertAck(p.arm(True), False, "neutral_required", "awaiting_neutral")
++        self.assertAck(p.arm(False), True, "ok", "idle")
++        self.assertAck(p.arm(True), True, "ok", "active")
++        self.assertAck(p.cmd(True, .1), True, "ok", "active")
++
++    @NORMAL
++    def test_02_joint_rejection_does_not_refresh_watchdog(self):
++        p = self.peer()
++        self.claim(p)
++        self.joint(p, False)
++        self.joint(p, True)
++        self.assertAck(self.joint(p, True, [100, 0, 0, 0]), False, "workspace_limit")
++        time.sleep(CFG.arm_wd + CFG.margin)
++        self.assertAck(self.joint(p, True), False, "neutral_required", "timeout")
++
+ # ───────────────────────── 실행 ─────────────────────────
+ 
+ class _Result(unittest.TextTestResult):
+@@ -1287,6 +1321,7 @@ def main(argv=None):
+     ap.add_argument("--condition", default="normal",
+                     choices=["normal", "control_missing", "udp_blocked", "fault", "source_blocked"])
+     ap.add_argument("--interpretation", action="store_true", help="사양이 애매한 부분의 [해석] 시험도 실행")
++    ap.add_argument("--joint-extension", action="store_true", help="capability 확인 후 신규 arm_joint_command 시험 포함")
+     ap.add_argument("--base-watchdog", type=float, default=0.4)
+     ap.add_argument("--arm-watchdog", type=float, default=0.4)
+     ap.add_argument("--lease", type=float, default=1.0)
+@@ -1305,6 +1340,7 @@ def main(argv=None):
+     CFG.host, CFG.port, CFG.discovery_port = args.host, args.port, args.discovery_port
+     CFG.rosbridge_port = args.rosbridge_port
+     CFG.condition, CFG.interpretation = args.condition, args.interpretation
++    CFG.joint_extension = args.joint_extension
+     CFG.base_wd, CFG.arm_wd, CFG.lease, CFG.margin = args.base_watchdog, args.arm_watchdog, args.lease, args.margin
+     CFG.ack_wait = args.ack_wait
+     CFG.workspace, CFG.reachable, CFG.unreachable = args.workspace, args.reachable, args.unreachable
+diff --git a/protocol_v3/mock_robot.py b/protocol_v3/mock_robot.py
+index d4a5b19..5171903 100644
+--- a/protocol_v3/mock_robot.py
++++ b/protocol_v3/mock_robot.py
+@@ -45,11 +45,14 @@ NIL_UUID = "00000000-0000-0000-0000-000000000000"
+ COMMON_FIELDS = frozenset({"protocol", "type", "client_id", "sequence"})
+ COMMAND_FIELDS = COMMON_FIELDS | {"control_active", "forward", "strafe", "turn"}
+ ARM_FIELDS = COMMON_FIELDS | {"control_active", "x", "y", "z", "pitch", "gripper"}
++JOINT_FIELDS = COMMON_FIELDS | {"control_active", "joints", "gripper"}
++JOINT_COMMAND_SCHEMA = "arm_joint_command_v1"
+ EVENT_TYPES = frozenset({"emergency_stop", "clear_emergency", "disconnect"})
+ DISCOVER_PREFIX = b"ARMPI_DISCOVER/1|"
+ 
+ # 기본 설정. 사양 4·5절 기본값과 02 문서의 placeholder 치수. --config JSON 으로 덮어쓸 수 있다.
+ DEFAULT_CONFIG = {
++    "joint_control_enabled": True,
+     "name": "armpi-mock",
+     "allowed_sources": [],            # CIDR 목록, 빈 목록 = 모두 허용
+     "base_watchdog_s": 0.4,
+@@ -144,6 +147,23 @@ def inside_workspace(w, x, y, z):
+     return w["x_min"] <= x <= w["x_max"] and w["y_min"] <= y <= w["y_max"] and w["z_min"] <= z <= w["z_max"]
+ 
+ 
++def safe_joint_target(kin, workspace, joints):
++    p = kin.p
++    if len(joints) != 4 or any(not math.isfinite(v) or v < p["joint_min"][i] or
++                              v > p["joint_max"][i] or abs(v) > 2 * math.pi / 3 + 1e-9
++                              for i, v in enumerate(joints)):
++        return False
++    a2 = (joints[1] - p["j2_offset"]) / p["j2_sign"]
++    bend = (joints[2] - p["j3_offset"]) / p["j3_sign"]
++    elbow = p["base_height_m"] + p["upper_arm_m"] * math.sin(a2)
++    wrist = elbow + p["forearm_m"] * math.sin(a2 + bend)
++    pose = kin.forward(joints)
++    return (elbow >= p.get("min_wrist_height_m", -1e9) - 1e-12 and
++            wrist >= p.get("min_wrist_height_m", -1e9) - 1e-12 and
++            abs(bend) >= p.get("min_elbow_bend_rad", 0) and
++            inside_workspace(workspace, pose["x"], pose["y"], pose["z"]))
++
++
+ # ───────────────────────── 엄격한 파서 ─────────────────────────
+ 
+ class PacketError(ValueError):
+@@ -154,7 +174,7 @@ class PacketError(ValueError):
+ 
+ class Packet:
+     __slots__ = ("type", "client_id", "sid", "sequence", "control_active", "forward", "strafe", "turn",
+-                 "x", "y", "z", "pitch", "gripper")
++                 "x", "y", "z", "pitch", "gripper", "joints")
+ 
+     def __init__(self, **kw):
+         for k in self.__slots__:
+@@ -162,13 +182,13 @@ class Packet:
+ 
+     @property
+     def channel(self):
+-        return "arm" if self.type == "arm_command" else "base"
++        return "arm" if self.type in ("arm_command", "arm_joint_command") else "base"
+ 
+     @property
+     def is_neutral(self):
+         if self.type == "command":
+             return (not self.control_active) or (self.forward == 0.0 and self.strafe == 0.0 and self.turn == 0.0)
+-        if self.type == "arm_command":
++        if self.type in ("arm_command", "arm_joint_command"):
+             return not self.control_active
+         return False
+ 
+@@ -236,7 +256,7 @@ def parse_packet(data):
+     echo_id = payload["client_id"] if sid is not None else None
+     raw_seq = payload.get("sequence")
+     echo_seq = raw_seq if _is_seq(raw_seq) else -1
+-    channel = "arm" if payload.get("type") == "arm_command" else "base"
++    channel = "arm" if payload.get("type") in ("arm_command", "arm_joint_command") else "base"
+ 
+     def reject(reason, message):
+         return PacketError(reason, message, echo_id, echo_seq, channel)
+@@ -253,6 +273,8 @@ def parse_packet(data):
+         required = COMMAND_FIELDS
+     elif kind == "arm_command":
+         required = ARM_FIELDS
++    elif kind == "arm_joint_command":
++        required = JOINT_FIELDS
+     elif kind in EVENT_TYPES:
+         required = COMMON_FIELDS
+     else:
+@@ -275,6 +297,16 @@ def parse_packet(data):
+             raise reject("invalid_packet", "forward/strafe/turn 은 -1~1 유한 숫자")
+         return Packet(type=kind, client_id=echo_id, sid=sid, sequence=raw_seq,
+                       control_active=payload["control_active"], forward=axes[0], strafe=axes[1], turn=axes[2])
++    if kind == "arm_joint_command":
++        raw = payload["joints"]
++        if type(raw) is not list or len(raw) != 4:
++            raise reject("invalid_packet", "joints must contain q1..q4 radians")
++        joints = [_number(v) for v in raw]
++        gripper = _ranged(payload["gripper"], 0, 1)
++        if any(v is None for v in joints) or gripper is None:
++            raise reject("invalid_packet", "joints/gripper must be finite numbers")
++        return Packet(type=kind, client_id=echo_id, sid=sid, sequence=raw_seq,
++                      control_active=payload["control_active"], joints=joints, gripper=gripper)
+     xyz = [_number(payload[k]) for k in ("x", "y", "z")]
+     if any(v is None for v in xyz):
+         raise reject("invalid_packet", "x/y/z 는 유한 숫자")
+@@ -311,12 +343,31 @@ class ArmSim:
+         self.current = dict(home)
+         self.target = dict(home)
+         self.lin, self.pitch_rate, self.grip_rate = lin, pitch_rate, grip_rate
++        self.kin = None
++        self.joint_positions = self.joint_target = None
++        self.joint_mode = False
++        self.ik_blocked = False
+ 
+     def hold(self):
+         self.target = dict(self.current)
++        if self.joint_positions is not None:
++            self.joint_target = list(self.joint_positions)
+ 
+     def step(self, dt):
+         c, t = self.current, self.target
++        if self.joint_mode and self.kin is not None:
++            limit = 2.0 * max(0, min(0.05, dt))
++            candidate = [cur + max(-limit, min(limit, goal - cur))
++                         for cur, goal in zip(self.joint_positions, self.joint_target)]
++            if not safe_joint_target(self.kin, self.workspace, candidate):
++                self.hold()
++                self.ik_blocked = True
++                return
++            self.joint_positions = candidate
++            c.update(self.kin.forward(candidate))  # Reporting only: no IK on the joint path.
++            delta = self.grip_rate * max(0, min(0.05, dt))
++            c["gripper"] += max(-delta, min(delta, t["gripper"] - c["gripper"]))
++            return
+         d = [t["x"] - c["x"], t["y"] - c["y"], t["z"] - c["z"]]
+         dist = math.sqrt(sum(v * v for v in d))
+         lim = self.lin * dt
+@@ -331,6 +382,8 @@ class ArmSim:
+             c[k] = t[k] if abs(delta) <= step else c[k] + math.copysign(step, delta)
+ 
+     def moving(self):
++        if self.joint_mode and self.joint_positions is not None:
++            return any(abs(a - b) > 1e-6 for a, b in zip(self.joint_positions, self.joint_target)) or abs(self.target["gripper"] - self.current["gripper"]) > 1e-6
+         return any(abs(self.target[k] - self.current[k]) > 1e-6 for k in self.target)
+ 
+ 
+@@ -376,6 +429,7 @@ class V3Session:
+         self.control_state = "ok"    # ok | missing | udp_blocked | fault (제어기 상태 게이트 흉내)
+         self.last_reason = "ok"
+         self.detail = ""
++        self.arm_mode = "cartesian"
+         self.counters = Counter()
+ 
+     # ── 조회 ──
+@@ -549,6 +603,9 @@ class V3Session:
+             return self._ack(pkt.client_id, pkt.sequence, True, "ok", base), ["disconnect: %s retire, 소유권 해제" % who]
+ 
+         ch = base if pkt.type == "command" else arm
++        joint = pkt.type == "arm_joint_command"
++        if joint and (not self.cfg.get("joint_control_enabled", True) or self.control_state == "missing"):
++            return self._ack(pkt.client_id, pkt.sequence, False, "unsupported_protocol", arm), []
+         name = "차체" if ch is base else "팔"
+         if pkt.is_neutral:
+             msg = []
+@@ -563,12 +620,17 @@ class V3Session:
+                 self._stop_base()
+             else:
+                 self._hold_arm()  # 팔 중립 = 새 목표 무시, 현재 위치 유지(ArmTarget active:false)
++                self.arm_mode = "joint" if joint else "cartesian"
++                self.arm_sim.joint_mode = joint
+             return self._ack(pkt.client_id, pkt.sequence, True, "ok", ch), msg
+ 
+         if self.faulted():
+             return self._ack(pkt.client_id, pkt.sequence, False, "fault", ch), []
+         if self.emergency:
+             return self._ack(pkt.client_id, pkt.sequence, False, "emergency_stop", ch), []
++        if ch is arm and self.arm_mode != ("joint" if joint else "cartesian"):
++            self._reset_arm()
++            return self._ack(pkt.client_id, pkt.sequence, False, "neutral_required", ch), []
+         if not ch.neutral_confirmed:
+             return self._ack(pkt.client_id, pkt.sequence, False, "neutral_required", ch), []
+         gate = self.gate_reason()
+@@ -594,6 +656,15 @@ class V3Session:
+ 
+         # 팔: 작업 공간 → IK 순서로 판정. 거부는 목표·watchdog 을 바꾸지 않는다.
+         ws = self.cfg["arm"]["workspace"]
++        if joint:
++            if not safe_joint_target(self.kin, ws, pkt.joints):
++                return self._ack(pkt.client_id, pkt.sequence, False, "workspace_limit", arm), []
++            ch.active = True
++            ch.last_rx = now
++            self.arm_sim.joint_target = list(pkt.joints)
++            self.arm_sim.ik_blocked = False
++            self.arm_sim.target = dict(self.kin.forward(pkt.joints), gripper=pkt.gripper)
++            return self._ack(pkt.client_id, pkt.sequence, True, "ok", arm), []
+         if not inside_workspace(ws, pkt.x, pkt.y, pkt.z):
+             return self._ack(pkt.client_id, pkt.sequence, False, "workspace_limit", ch), []
+         status, _ = self.kin.inverse(pkt.x, pkt.y, pkt.z, pkt.pitch)
+@@ -782,6 +853,10 @@ class MockRobot:
+         self.base_sim = BaseSim()
+         self.arm_sim = ArmSim(a["home"], a["max_linear_speed_m_s"], a["max_pitch_rate_rad_s"],
+                               a["max_gripper_rate_per_s"])
++        self.arm_sim.kin = self.kin
++        self.arm_sim.workspace = a["workspace"]
++        self.arm_sim.joint_positions = self.kin.inverse(a["home"]["x"], a["home"]["y"], a["home"]["z"], a["home"]["pitch"])[1]
++        self.arm_sim.joint_target = list(self.arm_sim.joint_positions)
+         hs, _ = self.kin.inverse(a["home"]["x"], a["home"]["y"], a["home"]["z"], a["home"]["pitch"])
+         if hs != ArmKinematics.OK or not inside_workspace(a["workspace"], a["home"]["x"], a["home"]["y"], a["home"]["z"]):
+             raise ValueError("기본 자세(home)가 작업 공간 밖이거나 IK 해가 없습니다: %s" % hs)
+@@ -790,7 +865,7 @@ class MockRobot:
+         self.allowed = [ipaddress.ip_network(c, strict=False) for c in cfg.get("allowed_sources", [])]
+         self.dropped_sources = 0
+         self.discovery_replies = 0
+-        self.joints = [0.0, 0.0, 0.0, 0.0]
++        self.joints = list(self.arm_sim.joint_positions)
+         self.ws_conns = []
+         self._socks = []
+         self._threads = []
+@@ -1020,9 +1095,13 @@ class MockRobot:
+                 self.base_sim.step(dt)
+                 self.arm_sim.step(dt)
+                 c = self.arm_sim.current
+-                st, j = self.kin.inverse(c["x"], c["y"], c["z"], c["pitch"])
+-                if st == ArmKinematics.OK:
+-                    self.joints = j
++                if self.arm_sim.joint_mode:
++                    self.joints = list(self.arm_sim.joint_positions)
++                else:
++                    st, j = self.kin.inverse(c["x"], c["y"], c["z"], c["pitch"])
++                    if st == ArmKinematics.OK:
++                        self.joints = j
++                        self.arm_sim.joint_positions = list(j)
+                 self._battery_v = max(6.6, self._battery_v - dt * 1e-4)
+             if now - last_stats >= self.stats_period:
+                 last_stats = now
+@@ -1047,7 +1126,9 @@ class MockRobot:
+             s = self.session
+             vx, vy, wz = self.base_sim.cmd
+             return {
+-                "source": "mock_robot",
++                "source": "armpi_control", "hardware": "mock", "simulator": "python_reference",
++                "supports_joint_control": bool(self.cfg.get("joint_control_enabled", True)),
++                "joint_command_schema": JOINT_COMMAND_SCHEMA if self.cfg.get("joint_control_enabled", True) else "",
+                 "owner": s.owner,
+                 "owner_addr": "%s:%d" % s.owner_addr if s.owner_addr else None,
+                 "base_state": s.state_of(s.base),
+@@ -1058,6 +1139,11 @@ class MockRobot:
+                 "fault_reason": s.fault or ("control_state fault" if s.control_state == "fault" else ""),
+                 "udp_allowed": s.gate_reason() is None,
+                 "battery_v": round(self._battery_v, 3),
++                "battery_low": self._battery_v < 6.8,
++                "arm_initialized": True,
++                "arm_mode": ("joint_tracking" if s.arm_mode == "joint" else "tracking") if s.arm.active else "hold",
++                "arm_ik_blocked": self.arm_sim.ik_blocked,
++                "arm_last_target_result": "accepted" if s.last_reason == "ok" else s.last_reason,
+                 "position_source": "commanded",
+                 "arm_target": {k: round(v, 4) for k, v in self.arm_sim.target.items()},
+                 "arm_current": {k: round(v, 4) for k, v in self.arm_sim.current.items()},
+@@ -1072,6 +1158,14 @@ class MockRobot:
+ 
+     # ── 서비스 (제어기 흉내) ──
+ 
++    def bridge_status(self):
++        status = self.status()
++        status["source"] = "armpi_vr_bridge"
++        status["supports_joint_control"] = bool(self.cfg.get("joint_control_enabled", True) and self.session.control_state != "missing")
++        status["joint_command_schema"] = JOINT_COMMAND_SCHEMA if status["supports_joint_control"] else ""
++        status["udp_permitted"] = status["udp_allowed"]
++        return status
++
+     def service(self, name, args):
+         with self.lock:
+             s = self.session
+@@ -1089,6 +1183,8 @@ class MockRobot:
+                 elif s.arm.active:
+                     res = (False, "팔 조종 중(UDP 팔 채널 active)에는 home 거부")
+                 else:
++                    self.arm_sim.joint_mode = False
++                    s.arm_mode = "cartesian"
+                     self.arm_sim.target = dict(self.cfg["arm"]["home"])
+                     res = (True, "기본 자세로 이동")
+             else:
+@@ -1205,6 +1301,11 @@ class MockRobot:
+                 for c in conns:
+                     if "/armpi/status" in c.subs:
+                         c.send_json(body)
++                bridge = {"op": "publish", "topic": "/armpi_vr_bridge/state",
++                          "msg": {"data": json.dumps(self.bridge_status(), ensure_ascii=False)}}
++                for c in conns:
++                    if "/armpi_vr_bridge/state" in c.subs:
++                        c.send_json(bridge)
+             if now - last_batt >= 1.0:
+                 last_batt = now
+                 v = round(self._battery_v, 3)
+@@ -1225,7 +1326,7 @@ class MockRobot:
+                 body = {"op": "publish", "topic": "/joint_states",
+                         "msg": {"header": {"stamp": stamp, "frame_id": "base_link"},
+                                 "name": ["joint1", "joint2", "joint3", "joint4", "joint5", "r_joint"],
+-                                "position": [round(v, 5) for v in j] + [0.0, round(g, 4)],
++                                "position": [round(v, 5) for v in j] + [0.0, round(((75 + 375 * g) - 500) * 240.0 / 1000.0 * math.pi / 180.0, 5)],
+                                 "velocity": [], "effort": []}}
+                 for c in conns:
+                     if "/joint_states" in c.subs:
+diff --git a/ros2_ws/src/armpi_bringup/config/armpi.yaml b/ros2_ws/src/armpi_bringup/config/armpi.yaml
+index 856ff02..8648d65 100644
+--- a/ros2_ws/src/armpi_bringup/config/armpi.yaml
++++ b/ros2_ws/src/armpi_bringup/config/armpi.yaml
+@@ -11,6 +11,8 @@
+ 
+ /**:
+   ros__parameters:
++    # Additive v3 joint path. Disable at either node to remove capability.
++    arm.joint_control_enabled: true
+     # ── 차체 속도 상한 (docs/01 물리량 변환, 초기 보수값 — 실측 후 조정) ──
+     # 수신기: vx = forward × max_vx, vy = strafe × max_vy(+왼쪽), wz = turn × max_wz(+좌회전)
+     # 제어기: 같은 값으로 cmd_vel 을 한 번 더 자른다(2차 방어).
+diff --git a/ros2_ws/src/armpi_control/include/armpi_control/arm_controller.hpp b/ros2_ws/src/armpi_control/include/armpi_control/arm_controller.hpp
+index 1b82fa0..0bc7021 100644
+--- a/ros2_ws/src/armpi_control/include/armpi_control/arm_controller.hpp
++++ b/ros2_ws/src/armpi_control/include/armpi_control/arm_controller.hpp
+@@ -39,6 +39,7 @@ using Joints5 = std::array<double, 5>;  // joint1..joint5 (rad)
+ Joints5 step_joints(const Joints5& cur, const Joints5& target, double max_step);
+ 
+ struct ArmConfig {
++  bool joint_control_enabled{true};
+   armpi_kinematics::Params kinematics{};
+   armpi_kinematics::Workspace workspace{};
+   ArmRateLimits limits{};
+@@ -59,7 +60,7 @@ struct ArmConfig {
+   double read_rate_hz{5.0};
+ };
+ 
+-enum class ArmMode { kUninitialized, kTimedMove, kHold, kTracking };
++enum class ArmMode { kUninitialized, kTimedMove, kHold, kTracking, kJointTracking };
+ const char* to_string(ArmMode m);
+ 
+ enum class TargetResult {
+@@ -71,6 +72,7 @@ enum class TargetResult {
+   kIgnoredInhibit,        // 비상정지·fault
+   kIgnoredUninitialized,  // 아직 기본 자세로 보내지 않음(위치 모름)
+   kIgnoredBusy,           // home·joint_debug 시간 이동 중
++  kModeNeutralRequired,
+ };
+ const char* to_string(TargetResult r);
+ 
+@@ -89,6 +91,7 @@ class ArmController {
+   // 기본 자세(서보 ID1..6 = home_servo_values, home_duration_ms)로 보낸다. 보간 상태를 그 자세의 FK 로 초기화.
+   bool home(double now, std::string* msg);
+   TargetResult on_target(bool active, const ArmPose& target, double now, bool inhibit);
++  TargetResult on_joint_target(bool active, const std::array<double, 4>& positions, double gripper, double now, bool inhibit);
+   // 관절 직접 지정(이름 joint1..joint5, r_joint; rad). 시간은 가장 큰 변화 / joint_debug_speed.
+   bool joint_debug(const std::vector<std::string>& names, const std::vector<double>& positions, double now,
+                    std::string* msg);
+@@ -147,6 +150,8 @@ class ArmController {
+   std::array<int, 7> last_sent_{-1, -1, -1, -1, -1, -1, -1};
+   double last_feed_{-1e18};
+   bool last_active_{false};
++  bool selected_joint_mode_{false};
++  bool joint_neutral_confirmed_{false};
+   bool ik_blocked_{false};
+ 
+   int consecutive_failures_{0};
+diff --git a/ros2_ws/src/armpi_control/include/armpi_control/control_node.hpp b/ros2_ws/src/armpi_control/include/armpi_control/control_node.hpp
+index d9ba41c..0e29c6e 100644
+--- a/ros2_ws/src/armpi_control/include/armpi_control/control_node.hpp
++++ b/ros2_ws/src/armpi_control/include/armpi_control/control_node.hpp
+@@ -15,6 +15,7 @@
+ #include "armpi_control/safety.hpp"
+ #include "armpi_hardware/hardware.hpp"
+ #include "armpi_interfaces/msg/arm_target.hpp"
++#include "armpi_interfaces/msg/arm_joint_target.hpp"
+ #include "geometry_msgs/msg/twist_stamped.hpp"
+ #include "rclcpp/rclcpp.hpp"
+ #include "sensor_msgs/msg/battery_state.hpp"
+@@ -39,6 +40,7 @@ class ControlNode : public rclcpp::Node {
+   // ── 콜백 ──
+   void on_cmd_vel(const geometry_msgs::msg::TwistStamped::SharedPtr msg);
+   void on_arm_target(const armpi_interfaces::msg::ArmTarget::SharedPtr msg);
++  void on_arm_joint_target(const armpi_interfaces::msg::ArmJointTarget::SharedPtr msg);
+   void on_estop_request(const std_msgs::msg::String::SharedPtr msg);
+   void on_joint_debug(const sensor_msgs::msg::JointState::SharedPtr msg);
+   void on_bridge_state(const std_msgs::msg::String::SharedPtr msg);
+@@ -168,6 +170,7 @@ class ControlNode : public rclcpp::Node {
+   // ── ROS ──
+   rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr cmd_vel_sub_;
+   rclcpp::Subscription<armpi_interfaces::msg::ArmTarget>::SharedPtr arm_target_sub_;
++  rclcpp::Subscription<armpi_interfaces::msg::ArmJointTarget>::SharedPtr arm_joint_target_sub_;
+   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr estop_req_sub_;
+   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_debug_sub_;
+   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr bridge_state_sub_;
+diff --git a/ros2_ws/src/armpi_control/src/arm_controller.cpp b/ros2_ws/src/armpi_control/src/arm_controller.cpp
+index fb30410..8f21d06 100644
+--- a/ros2_ws/src/armpi_control/src/arm_controller.cpp
++++ b/ros2_ws/src/armpi_control/src/arm_controller.cpp
+@@ -68,6 +68,7 @@ const char* to_string(ArmMode m) {
+     case ArmMode::kTimedMove: return "timed_move";
+     case ArmMode::kHold: return "hold";
+     case ArmMode::kTracking: return "tracking";
++    case ArmMode::kJointTracking: return "joint_tracking";
+   }
+   return "unknown";
+ }
+@@ -82,6 +83,7 @@ const char* to_string(TargetResult r) {
+     case TargetResult::kIgnoredInhibit: return "inhibited";
+     case TargetResult::kIgnoredUninitialized: return "uninitialized";
+     case TargetResult::kIgnoredBusy: return "busy";
++    case TargetResult::kModeNeutralRequired: return "neutral_required";
+   }
+   return "unknown";
+ }
+@@ -96,6 +98,11 @@ ak::Pose ArmController::forward(const Joints5& j) const {
+ }
+ 
+ bool ArmController::validate(std::string* why) const {
++  if (cfg_.joint_control_enabled && (!std::isfinite(cfg_.max_joint_speed_rad_s) || cfg_.max_joint_speed_rad_s <= 0 ||
++      !std::isfinite(cfg_.limits.max_gripper_rate_per_s) || cfg_.limits.max_gripper_rate_per_s <= 0)) {
++    if (why) *why = "Joint control requires positive finite joint/gripper rate limits";
++    return false;
++  }
+   if (!kin_.valid()) {
+     if (why) *why = "기구학 설정 오류(링크 길이·관절 한계·sign)";
+     return false;
+@@ -190,6 +197,9 @@ bool ArmController::home(double now, std::string* msg) {
+   mode_ = ArmMode::kTimedMove;
+   initialized_ = true;
+   ik_blocked_ = false;
++  last_active_ = false;
++  selected_joint_mode_ = false;
++  joint_neutral_confirmed_ = false;
+   if (msg) *msg = ok ? "기본 자세로 이동 (" + fmt_pose(current_) + ", " + std::to_string(cfg_.home_duration_ms) + " ms)"
+                      : "기본 자세 명령 일부 실패: " + err;
+   event(ok ? ArmEvent::kInfo : ArmEvent::kWarn, ok ? "home: " + fmt_pose(current_) : "home 실패: " + err);
+@@ -200,9 +210,12 @@ TargetResult ArmController::on_target(bool active, const ArmPose& target_in, dou
+   if (!active) {
+     last_feed_ = now;
+     last_active_ = false;
+-    if (mode_ == ArmMode::kTracking) hold();
++    if (mode_ == ArmMode::kTracking || mode_ == ArmMode::kJointTracking) hold();
++    selected_joint_mode_ = false;
++    joint_neutral_confirmed_ = false;
+     return TargetResult::kHold;
+   }
++  if (selected_joint_mode_) { hold(); return TargetResult::kModeNeutralRequired; }
+   ArmPose t = target_in;
+   if (!finite_pose(t)) return TargetResult::kRejectedInvalid;
+   t.gripper = std::max(0.0, std::min(1.0, t.gripper));
+@@ -221,34 +234,100 @@ TargetResult ArmController::on_target(bool active, const ArmPose& target_in, dou
+ 
+ void ArmController::hold() {
+   if (!initialized_) return;
+-  if (mode_ == ArmMode::kTracking) mode_ = ArmMode::kHold;
++  const bool stopping = mode_ == ArmMode::kTracking || mode_ == ArmMode::kJointTracking || mode_ == ArmMode::kTimedMove;
++  last_active_ = false;
++  joint_neutral_confirmed_ = false;
++  if (stopping) {
++    measured_.fill(-1); // Pre-stop feedback must not masquerade as the stopped pose.
++    // MOVE_STOP keeps torque. Never re-send the old goal as if it were measured.
++    // STOP writes precede all bounded POS_READ calls so later reads cannot delay stopping another servo.
++    bool stop_ok = true;
++    std::string err;
++    for (int id = 1; id <= 6; ++id) {
++      std::string e;
++      if (!bus_ || !bus_->stop(static_cast<uint8_t>(id), &e)) { stop_ok = false; err = e; }
++    }
++    std::array<int, 7> stopped{-1, -1, -1, -1, -1, -1, -1};
++    bool read_ok = stop_ok;
++    if (stop_ok) for (int id = 1; id <= 6; ++id) {
++      auto value = bus_->read_position(static_cast<uint8_t>(id), &err);
++      if (!value || *value < 0 || *value > 1000) read_ok = false;
++      else stopped[id] = *value;
++    }
++    timed_until_ = -1;
++    if (!stop_ok) {
++      fault_ = true;
++      fault_reason_ = "Servo STOP failed: " + err;
++      event(ArmEvent::kError, fault_reason_);
++    }
++    if (!read_ok) {
++      initialized_ = false;
++      mode_ = ArmMode::kUninitialized;
++      event(ArmEvent::kWarn, "Stopped pose unknown; explicit home recovery is required");
++      return;
++    }
++    cmd_servo_ = stopped;
++    last_sent_ = stopped;
++    for (int i = 0; i < 5; ++i) cmd_joints_[i] = ah::servo_to_joint(i, stopped[ah::kJointServoIds[i]]);
++    current_.gripper = ah::servo_to_gripper(stopped[1], cfg_.gripper);
++  }
++  mode_ = ArmMode::kHold;
+   desired_joints_ = cmd_joints_;
+   const ak::Pose p = forward(cmd_joints_);
+   current_ = ArmPose{p.x, p.y, p.z, p.pitch, current_.gripper};
+   goal_ = current_;
+ }
+ 
++TargetResult ArmController::on_joint_target(bool active, const std::array<double, 4>& positions,
++                                            double gripper, double now, bool inhibit) {
++  if (!cfg_.joint_control_enabled) return TargetResult::kRejectedInvalid;
++  if (!active) {
++    if (mode_ == ArmMode::kTracking || mode_ == ArmMode::kJointTracking) hold();
++    last_feed_ = now;
++    last_active_ = false;
++    selected_joint_mode_ = true;
++    joint_neutral_confirmed_ = !inhibit && !fault_;
++    return TargetResult::kHold;
++  }
++  if (fault_ || inhibit) return TargetResult::kIgnoredInhibit;
++  if (!initialized_) return TargetResult::kIgnoredUninitialized;
++  if (busy(now)) return TargetResult::kIgnoredBusy;
++  if (!selected_joint_mode_ || !joint_neutral_confirmed_) { hold(); return TargetResult::kModeNeutralRequired; }
++  if (!std::isfinite(gripper) || gripper < 0 || gripper > 1) return TargetResult::kRejectedInvalid;
++  for (double value : positions) if (!std::isfinite(value)) return TargetResult::kRejectedInvalid;
++  const ak::JointAngles q{positions[0], positions[1], positions[2], positions[3]};
++  if (!ak::safe_joint_target(cfg_.kinematics, cfg_.workspace, q)) return TargetResult::kRejectedWorkspace;
++  desired_joints_ = {positions[0], positions[1], positions[2], positions[3], joint5_rad()};
++  const auto pose = kin_.forward(q);
++  goal_ = ArmPose{pose.x, pose.y, pose.z, pose.pitch, gripper};
++  last_feed_ = now;
++  last_active_ = true;
++  ik_blocked_ = false;
++  mode_ = ArmMode::kJointTracking;
++  return TargetResult::kAccepted;
++}
++
+ bool ArmController::channel_active(double now) const {
+   return last_active_ && now - last_feed_ <= cfg_.target_timeout_s;
+ }
+ 
+ bool ArmController::moving(double now) const {
+   if (busy(now)) return true;
+-  if (mode_ != ArmMode::kTracking) return false;
++  if (mode_ != ArmMode::kTracking && mode_ != ArmMode::kJointTracking) return false;
+   return !same_pose(current_, goal_) || cmd_joints_ != desired_joints_;
+ }
+ 
+ void ArmController::tick(double now, double dt, bool inhibit) {
+-  if (fault_ || !initialized_) return;
++  if (!initialized_) return;
+   if (mode_ == ArmMode::kTimedMove && !busy(now)) {
+     mode_ = ArmMode::kHold;
+     event(ArmEvent::kInfo, timed_kind_ + " 완료");
+   }
+-  if (inhibit) {
+-    if (mode_ == ArmMode::kTracking) hold();
++  if (inhibit || fault_) {
++    if (mode_ == ArmMode::kTracking || mode_ == ArmMode::kJointTracking || mode_ == ArmMode::kTimedMove) hold();
+     return;
+   }
+-  if (mode_ != ArmMode::kTracking) return;
++  if (mode_ != ArmMode::kTracking && mode_ != ArmMode::kJointTracking) return;
+   if (now - last_feed_ > cfg_.target_timeout_s) {
+     hold();
+     last_active_ = false;
+@@ -257,7 +336,29 @@ void ArmController::tick(double now, double dt, bool inhibit) {
+     event(ArmEvent::kWarn, b);
+     return;
+   }
+-  const ArmPose cand = interpolate_step(current_, goal_, cfg_.limits, dt);
++  if (mode_ == ArmMode::kJointTracking) {
++    // Limit per-tick angular motion and reject unsafe intermediate FK/link envelopes.
++    // No Cartesian interpolation or IK call appears on this path.
++    const double bounded_dt = std::max(0.0, std::min(0.05, dt));
++    const auto next = step_joints(cmd_joints_, desired_joints_, cfg_.max_joint_speed_rad_s * bounded_dt);
++    if (!ak::safe_joint_target(cfg_.kinematics, cfg_.workspace, {next[0], next[1], next[2], next[3]})) {
++      hold();
++      ik_blocked_ = true;
++      event(ArmEvent::kWarn, "Joint intermediate envelope blocked; neutral and new grab required");
++      return;
++    }
++    cmd_joints_ = next;
++    const auto pose = forward(next);
++    const double grip_delta = cfg_.limits.max_gripper_rate_per_s * bounded_dt;
++    current_.gripper += std::max(-grip_delta, std::min(grip_delta, goal_.gripper - current_.gripper));
++    current_ = ArmPose{pose.x, pose.y, pose.z, pose.pitch, current_.gripper};
++    std::string err;
++    const bool ok = send_servos(servo_values_for(cmd_joints_, current_.gripper), cfg_.command_duration_ms, &err);
++    note_result(ok, err);
++    return;
++  }
++  const double bounded_dt = std::max(0.0, std::min(0.05, dt));
++  const ArmPose cand = interpolate_step(current_, goal_, cfg_.limits, bounded_dt);
+   if (!same_pose(cand, current_)) {
+     const auto r = kin_.inverse(ak::Pose{cand.x, cand.y, cand.z, cand.pitch});
+     if (r.status == ak::IkStatus::kOk) {
+@@ -278,7 +379,7 @@ void ArmController::tick(double now, double dt, bool inhibit) {
+   } else if (desired_joints_[4] != joint5_rad()) {
+     desired_joints_[4] = joint5_rad();
+   }
+-  cmd_joints_ = step_joints(cmd_joints_, desired_joints_, cfg_.max_joint_speed_rad_s * std::max(0.0, dt));
++  cmd_joints_ = step_joints(cmd_joints_, desired_joints_, cfg_.max_joint_speed_rad_s * bounded_dt);
+   std::string err;
+   const bool ok = send_servos(servo_values_for(cmd_joints_, current_.gripper), cfg_.command_duration_ms, &err);
+   note_result(ok, err);
+@@ -367,6 +468,7 @@ void ArmController::poll_feedback(double now) {
+ }
+ 
+ std::string ArmController::position_source() const {
++  if (!initialized_) return "unknown";
+   if (!cfg_.read_position || cfg_.read_rate_hz <= 0.0) return "commanded";
+   const double max_age = std::max(1.0, 3.0 / cfg_.read_rate_hz);
+   for (int id = 1; id <= 6; ++id) {
+diff --git a/ros2_ws/src/armpi_control/src/control_node.cpp b/ros2_ws/src/armpi_control/src/control_node.cpp
+index f8fa34c..e8ea59a 100644
+--- a/ros2_ws/src/armpi_control/src/control_node.cpp
++++ b/ros2_ws/src/armpi_control/src/control_node.cpp
+@@ -94,6 +94,7 @@ void ControlNode::load_parameters() {
+   arm_rate_hz_ = declare_parameter<double>("arm.rate_hz", 50.0);
+   home_on_start_ = declare_parameter<bool>("arm.home_on_start", true);
+   arm_cfg_.target_timeout_s = declare_parameter<double>("arm.target_timeout_sec", 0.6);
++  arm_cfg_.joint_control_enabled = declare_parameter<bool>("arm.joint_control_enabled", true);
+   arm_cfg_.limits.max_linear_speed_m_s = declare_parameter<double>("arm.max_linear_speed_m_s", 0.10);
+   arm_cfg_.limits.max_pitch_rate_rad_s = declare_parameter<double>("arm.max_pitch_rate_rad_s", 1.0);
+   arm_cfg_.limits.max_gripper_rate_per_s = declare_parameter<double>("arm.max_gripper_rate_per_s", 1.0);
+@@ -244,6 +245,8 @@ ControlNode::ControlNode(const rclcpp::NodeOptions& options) : rclcpp::Node("arm
+       "/armpi/cmd_vel", reliable(1), std::bind(&ControlNode::on_cmd_vel, this, _1));
+   arm_target_sub_ = create_subscription<armpi_interfaces::msg::ArmTarget>(
+       "/armpi/arm/target", reliable(1), std::bind(&ControlNode::on_arm_target, this, _1));
++  arm_joint_target_sub_ = create_subscription<armpi_interfaces::msg::ArmJointTarget>(
++      "/armpi/arm/joint_target", reliable(1), std::bind(&ControlNode::on_arm_joint_target, this, _1));
+   estop_req_sub_ = create_subscription<std_msgs::msg::String>(
+       "/armpi/estop_request", reliable(10), std::bind(&ControlNode::on_estop_request, this, _1));
+   joint_debug_sub_ = create_subscription<sensor_msgs::msg::JointState>(
+diff --git a/ros2_ws/src/armpi_control/src/control_node_inputs.cpp b/ros2_ws/src/armpi_control/src/control_node_inputs.cpp
+index 6a1c68a..193e4c5 100644
+--- a/ros2_ws/src/armpi_control/src/control_node_inputs.cpp
++++ b/ros2_ws/src/armpi_control/src/control_node_inputs.cpp
+@@ -65,6 +65,24 @@ void ControlNode::on_arm_target(const armpi_interfaces::msg::ArmTarget::SharedPt
+   drain_arm_events();
+ }
+ 
++void ControlNode::on_arm_joint_target(const armpi_interfaces::msg::ArmJointTarget::SharedPtr msg) {
++  // New formal path validates freshness/frame and shares the controller inhibit/watchdog.
++  // Owner/sequence/mode-neutral validation occurs at the UDP session, not joint_debug.
++  double age = std::numeric_limits<double>::infinity();
++  try { age = (now() - rclcpp::Time(msg->header.stamp, get_clock()->get_clock_type())).seconds(); }
++  catch (const std::exception&) { }
++  if (msg->active && (msg->header.frame_id != "armpi_arm_base" ||
++      !cmd_stamp_fresh(age, arm_cfg_.target_timeout_s))) {
++    arm_->hold();
++    last_arm_target_result_ = "stale_or_invalid_frame";
++    return;
++  }
++  ++arm_targets_received_;
++  const auto result = arm_->on_joint_target(msg->active, msg->positions, msg->gripper, now_s(), inhibit());
++  last_arm_target_result_ = to_string(result);
++  drain_arm_events();
++}
++
+ void ControlNode::on_estop_request(const std_msgs::msg::String::SharedPtr msg) {
+   json::Value v;
+   std::string err;
+diff --git a/ros2_ws/src/armpi_control/src/control_node_status.cpp b/ros2_ws/src/armpi_control/src/control_node_status.cpp
+index eba45ce..1d74edd 100644
+--- a/ros2_ws/src/armpi_control/src/control_node_status.cpp
++++ b/ros2_ws/src/armpi_control/src/control_node_status.cpp
+@@ -21,6 +21,8 @@ using detail::str_list;
+ 
+ std::string ControlNode::control_state_json(double now) const {
+   return "{\"estop\":" + json::boolean(estop_.active()) + ",\"estop_sources\":" + str_list(estop_.sources()) +
++         ",\"supports_joint_control\":" + json::boolean(arm_cfg_.joint_control_enabled) +
++         ",\"joint_command_schema\":" + json::quote(arm_cfg_.joint_control_enabled ? "arm_joint_command_v1" : "") +
+          ",\"fault\":" + json::boolean(fault()) + ",\"fault_reason\":" + json::quote(fault() ? fault_reason() : "") +
+          ",\"udp_allowed\":" + json::boolean(udp_allowed(now)) + "}";
+ }
+@@ -43,6 +45,8 @@ std::string ControlNode::status_json(double now) const {
+   const auto& out = chassis_->output();
+   std::string j = "{\"source\":\"armpi_control\"";
+   j += ",\"hardware\":" + json::quote(mock_ ? "mock" : "real");
++  j += ",\"supports_joint_control\":" + json::boolean(arm_cfg_.joint_control_enabled);
++  j += ",\"joint_command_schema\":" + json::quote(arm_cfg_.joint_control_enabled ? "arm_joint_command_v1" : "");
+   j += ",\"owner\":" + (fresh && owner_ ? json::quote(*owner_) : std::string("null"));
+   j += ",\"owner_addr\":" + (fresh && owner_addr_ ? json::quote(*owner_addr_) : std::string("null"));
+   j += ",\"base_state\":" + json::quote(fresh ? bridge_base_state_ : "unknown");
+diff --git a/ros2_ws/src/armpi_control/test/test_arm_controller.cpp b/ros2_ws/src/armpi_control/test/test_arm_controller.cpp
+index 9580d83..a014d43 100644
+--- a/ros2_ws/src/armpi_control/test/test_arm_controller.cpp
++++ b/ros2_ws/src/armpi_control/test/test_arm_controller.cpp
+@@ -210,10 +210,10 @@ TEST(ArmController, InactiveAndEstopHold) {
+   w = f.bus->writes();
+   f.run(1, /*inhibit=*/true);
+   EXPECT_EQ(f.arm->mode(), ArmMode::kHold);
+-  EXPECT_EQ(f.bus->writes(), w);
++  EXPECT_EQ(f.bus->writes(), w + 6);  // One torque-preserving STOP per servo.
+   EXPECT_EQ(f.arm->on_target(true, goal, f.t, true), TargetResult::kIgnoredInhibit);
+   f.run(10, true);
+-  EXPECT_EQ(f.bus->writes(), w);
++  EXPECT_EQ(f.bus->writes(), w + 6);
+ }
+ 
+ TEST(ArmController, RejectsOutsideWorkspaceAndUnreachable) {
+diff --git a/ros2_ws/src/armpi_interfaces/CMakeLists.txt b/ros2_ws/src/armpi_interfaces/CMakeLists.txt
+index f0ad2c4..2fe8364 100644
+--- a/ros2_ws/src/armpi_interfaces/CMakeLists.txt
++++ b/ros2_ws/src/armpi_interfaces/CMakeLists.txt
+@@ -8,6 +8,7 @@ find_package(rosidl_default_generators REQUIRED)
+ # 메시지 정의는 docs/02_ROS2_INTERFACES.md 의 ArmTarget.msg 와 같아야 한다.
+ rosidl_generate_interfaces(${PROJECT_NAME}
+   "msg/ArmTarget.msg"
++  "msg/ArmJointTarget.msg"
+   DEPENDENCIES std_msgs
+ )
+ 
+diff --git a/ros2_ws/src/armpi_kinematics/include/armpi_kinematics/arm_kinematics.hpp b/ros2_ws/src/armpi_kinematics/include/armpi_kinematics/arm_kinematics.hpp
+index 1e7c8dc..50e6c0c 100644
+--- a/ros2_ws/src/armpi_kinematics/include/armpi_kinematics/arm_kinematics.hpp
++++ b/ros2_ws/src/armpi_kinematics/include/armpi_kinematics/arm_kinematics.hpp
+@@ -59,6 +59,11 @@ struct Workspace {
+ 
+ bool inside(const Workspace& w, const Pose& p);
+ 
++// Direct joint validation uses FK only; never re-solves IK or changes the requested branch.
++// Checks configured joint limits, TCP box, elbow/wrist floor and minimum elbow bend.
++// This is a geometric envelope, not a complete CAD/self-collision certificate.
++bool safe_joint_target(const Params& p, const Workspace& w, const JointAngles& q);
++
+ const char* to_string(IkStatus s);
+ 
+ }  // namespace armpi_kinematics
+diff --git a/ros2_ws/src/armpi_kinematics/src/arm_kinematics.cpp b/ros2_ws/src/armpi_kinematics/src/arm_kinematics.cpp
+index c60c95d..b936f16 100644
+--- a/ros2_ws/src/armpi_kinematics/src/arm_kinematics.cpp
++++ b/ros2_ws/src/armpi_kinematics/src/arm_kinematics.cpp
+@@ -89,6 +89,23 @@ bool inside(const Workspace& w, const Pose& p) {
+          p.z <= w.z_max;
+ }
+ 
++bool safe_joint_target(const Params& p, const Workspace& w, const JointAngles& q) {
++  const ArmKinematics kin(p);
++  if (!kin.valid()) return false;
++  const double values[4]{q.j1, q.j2, q.j3, q.j4};
++  for (int i = 0; i < 4; ++i)
++    if (!finite(values[i]) || values[i] < p.joint_min[i] || values[i] > p.joint_max[i] ||
++        std::abs(values[i]) > 2.0 * M_PI / 3.0 + 1e-9) return false;
++  const double a2 = (q.j2 - p.j2_offset) / p.j2_sign;
++  const double bend = (q.j3 - p.j3_offset) / p.j3_sign;
++  const double elbow_z = p.base_height_m + p.upper_arm_m * std::sin(a2);
++  const double wrist_z = elbow_z + p.forearm_m * std::sin(a2 + bend);
++  if (!finite(elbow_z) || !finite(wrist_z) || elbow_z < p.min_wrist_height_m - 1e-12 ||
++      wrist_z < p.min_wrist_height_m - 1e-12 || std::abs(bend) < p.min_elbow_bend_rad) return false;
++  const auto pose = kin.forward(q);
++  return finite(pose.x) && finite(pose.y) && finite(pose.z) && finite(pose.pitch) && inside(w, pose);
++}
++
+ const char* to_string(IkStatus s) {
+   switch (s) {
+     case IkStatus::kOk: return "ok";
+diff --git a/ros2_ws/src/armpi_protocol/include/armpi_protocol/client_codec.hpp b/ros2_ws/src/armpi_protocol/include/armpi_protocol/client_codec.hpp
+index e55161a..0fc6209 100644
+--- a/ros2_ws/src/armpi_protocol/include/armpi_protocol/client_codec.hpp
++++ b/ros2_ws/src/armpi_protocol/include/armpi_protocol/client_codec.hpp
+@@ -28,6 +28,8 @@ std::string encode_command(std::string_view client_id, int64_t sequence, bool co
+                            double strafe, double turn);
+ std::string encode_arm_command(std::string_view client_id, int64_t sequence, bool control_active,
+                                const ArmTarget& target);
++std::string encode_arm_joint_command(std::string_view client_id, int64_t sequence, bool control_active,
++                                     const std::array<double, 4>& positions, double gripper);
+ // type: kEmergencyStop·kClearEmergency·kDisconnect
+ std::string encode_event(PacketType type, std::string_view client_id, int64_t sequence);
+ 
+diff --git a/ros2_ws/src/armpi_protocol/include/armpi_protocol/protocol.hpp b/ros2_ws/src/armpi_protocol/include/armpi_protocol/protocol.hpp
+index 17b1b30..89fc1b5 100644
+--- a/ros2_ws/src/armpi_protocol/include/armpi_protocol/protocol.hpp
++++ b/ros2_ws/src/armpi_protocol/include/armpi_protocol/protocol.hpp
+@@ -3,6 +3,7 @@
+ #pragma once
+ 
+ #include <cstddef>
++#include <array>
+ #include <cstdint>
+ #include <optional>
+ #include <string>
+@@ -14,7 +15,8 @@ constexpr int kProtocolVersion = 3;
+ constexpr std::size_t kMaxPacketBytes = 2048;
+ constexpr int64_t kMaxSequence = 9007199254740991LL;  // 2^53 - 1 (JS/double 안전 정수)
+ 
+-enum class PacketType { kCommand, kArmCommand, kEmergencyStop, kClearEmergency, kDisconnect };
++enum class PacketType { kCommand, kArmCommand, kArmJointCommand, kEmergencyStop, kClearEmergency, kDisconnect };
++constexpr const char* kJointCommandSchema = "arm_joint_command_v1";
+ 
+ enum class Reason {
+   kOk,
+@@ -49,8 +51,9 @@ struct Packet {
+   double forward{0.0}, strafe{0.0}, turn{0.0};
+   // arm_command
+   double x{0.0}, y{0.0}, z{0.0}, pitch{0.0}, gripper{0.0};
++  std::array<double, 4> joints{};  // q1..q4 radians; joint5 remains configured fixed
+ 
+-  Channel channel() const { return type == PacketType::kArmCommand ? Channel::kArm : Channel::kBase; }
++  Channel channel() const { return type == PacketType::kArmCommand || type == PacketType::kArmJointCommand ? Channel::kArm : Channel::kBase; }
+   // command: control_active=false 이거나 세 축이 모두 0. arm_command: control_active=false.
+   bool is_neutral() const;
+ };
+diff --git a/ros2_ws/src/armpi_protocol/src/client_codec.cpp b/ros2_ws/src/armpi_protocol/src/client_codec.cpp
+index 312dc51..466554d 100644
+--- a/ros2_ws/src/armpi_protocol/src/client_codec.cpp
++++ b/ros2_ws/src/armpi_protocol/src/client_codec.cpp
+@@ -63,6 +63,14 @@ std::string encode_event(PacketType type, std::string_view client_id, int64_t se
+   return head(to_string(type), client_id, sequence) + "}";
+ }
+ 
++std::string encode_arm_joint_command(std::string_view client_id, int64_t sequence, bool control_active,
++                                     const std::array<double, 4>& positions, double gripper) {
++  std::string out = head("arm_joint_command", client_id, sequence);
++  out += ",\"control_active\":" + json::boolean(control_active) + ",\"joints\":[";
++  for (std::size_t i = 0; i < 4; ++i) out += (i ? "," : "") + json::number(positions[i]);
++  return out + "],\"gripper\":" + json::number(gripper) + "}";
++}
++
+ std::optional<Reason> reason_from_string(std::string_view text) {
+   for (Reason r : {Reason::kOk, Reason::kInvalidPacket, Reason::kUnsupportedProtocol, Reason::kOutOfOrder,
+                    Reason::kNotOwner, Reason::kEmergencyStop, Reason::kNeutralRequired, Reason::kFault,
+diff --git a/ros2_ws/src/armpi_protocol/src/protocol.cpp b/ros2_ws/src/armpi_protocol/src/protocol.cpp
+index 2a49621..eb7d416 100644
+--- a/ros2_ws/src/armpi_protocol/src/protocol.cpp
++++ b/ros2_ws/src/armpi_protocol/src/protocol.cpp
+@@ -13,6 +13,7 @@ const char* to_string(PacketType t) {
+   switch (t) {
+     case PacketType::kCommand: return "command";
+     case PacketType::kArmCommand: return "arm_command";
++    case PacketType::kArmJointCommand: return "arm_joint_command";
+     case PacketType::kEmergencyStop: return "emergency_stop";
+     case PacketType::kClearEmergency: return "clear_emergency";
+     case PacketType::kDisconnect: return "disconnect";
+@@ -51,7 +52,7 @@ const char* to_string(ChannelState s) {
+ const char* to_string(Channel c) { return c == Channel::kArm ? "arm" : "base"; }
+ 
+ bool Packet::is_neutral() const {
+-  if (type == PacketType::kArmCommand) return !control_active;
++  if (type == PacketType::kArmCommand || type == PacketType::kArmJointCommand) return !control_active;
+   return !control_active || (forward == 0.0 && strafe == 0.0 && turn == 0.0);
+ }
+ 
+@@ -150,7 +151,8 @@ ParseResult parse_packet(std::string_view data) {
+   }
+ 
+   const Value* type_v = root.find("type");
+-  if (type_v != nullptr && type_v->type == Type::kString && type_v->string == "arm_command") {
++  if (type_v != nullptr && type_v->type == Type::kString &&
++      (type_v->string == "arm_command" || type_v->string == "arm_joint_command")) {
+     err.channel = Channel::kArm;
+   }
+   std::optional<std::string> session_id;
+@@ -185,6 +187,9 @@ ParseResult parse_packet(std::string_view data) {
+     p.type = PacketType::kArmCommand;
+     fields_ok = exact_fields(root, {"protocol", "type", "client_id", "sequence", "control_active",
+                                     "x", "y", "z", "pitch", "gripper"});
++  } else if (t == "arm_joint_command") {
++    p.type = PacketType::kArmJointCommand;
++    fields_ok = exact_fields(root, {"protocol", "type", "client_id", "sequence", "control_active", "joints", "gripper"});
+   } else if (t == "emergency_stop" || t == "clear_emergency" || t == "disconnect") {
+     p.type = t == "emergency_stop"    ? PacketType::kEmergencyStop
+              : t == "clear_emergency" ? PacketType::kClearEmergency
+@@ -201,7 +206,7 @@ ParseResult parse_packet(std::string_view data) {
+   p.session_id = *session_id;
+   p.sequence = err.sequence;
+ 
+-  if (p.type == PacketType::kCommand || p.type == PacketType::kArmCommand) {
++  if (p.type == PacketType::kCommand || p.type == PacketType::kArmCommand || p.type == PacketType::kArmJointCommand) {
+     const Value* ca = root.find("control_active");
+     if (ca->type != Type::kBool) return reject(Reason::kInvalidPacket, "control_active는 불리언이어야 합니다");
+     p.control_active = ca->boolean;
+@@ -223,6 +228,15 @@ ParseResult parse_packet(std::string_view data) {
+       return reject(Reason::kInvalidPacket, "gripper는 0~1 유한한 숫자여야 합니다");
+     }
+   }
++  if (p.type == PacketType::kArmJointCommand) {
++    const auto* q = root.find("joints");
++    if (!q || q->type != Type::kArray || q->array.size() != 4)
++      return reject(Reason::kInvalidPacket, "joints must contain q1..q4 radians");
++    for (std::size_t i = 0; i < 4; ++i)
++      if (!finite_number(&q->array[i], p.joints[i])) return reject(Reason::kInvalidPacket, "joints must be finite numbers");
++    if (!ranged_number(root.find("gripper"), 0.0, 1.0, p.gripper))
++      return reject(Reason::kInvalidPacket, "gripper must be a finite 0..1 number");
++  }
+   res.packet = std::move(p);
+   return res;
+ }
+diff --git a/ros2_ws/src/armpi_vr_bridge/config/vr_bridge.yaml b/ros2_ws/src/armpi_vr_bridge/config/vr_bridge.yaml
+index 0782233..31f530f 100644
+--- a/ros2_ws/src/armpi_vr_bridge/config/vr_bridge.yaml
++++ b/ros2_ws/src/armpi_vr_bridge/config/vr_bridge.yaml
+@@ -3,6 +3,7 @@
+ # 주의: ROS 2 매개변수는 자료형이 엄격하다. 실수 매개변수에는 반드시 소수점을 쓴다(1 이 아니라 1.0).
+ armpi_vr_bridge:
+   ros__parameters:
++    arm.joint_control_enabled: true
+     bind_address: "0.0.0.0"
+     port: 5001                       # 조종(UDP). ACK 는 같은 소켓으로 보낸 주소·포트에
+     poll_interval_sec: 0.02          # 수신 루프 poll 주기(패킷이 없을 때도 watchdog 검사)
+diff --git a/ros2_ws/src/armpi_vr_bridge/include/armpi_vr_bridge/bridge_node.hpp b/ros2_ws/src/armpi_vr_bridge/include/armpi_vr_bridge/bridge_node.hpp
+index e8f2b61..2316d3b 100644
+--- a/ros2_ws/src/armpi_vr_bridge/include/armpi_vr_bridge/bridge_node.hpp
++++ b/ros2_ws/src/armpi_vr_bridge/include/armpi_vr_bridge/bridge_node.hpp
+@@ -15,6 +15,7 @@
+ #include <string>
+ 
+ #include "armpi_interfaces/msg/arm_target.hpp"
++#include "armpi_interfaces/msg/arm_joint_target.hpp"
+ #include "geometry_msgs/msg/twist_stamped.hpp"
+ #include "rclcpp/rclcpp.hpp"
+ #include "std_msgs/msg/string.hpp"
+@@ -62,10 +63,12 @@ class VrBridgeNode : public rclcpp::Node {
+   std::string frame_id_;
+   std::string arm_frame_id_;
+   std::string cmd_vel_topic_, arm_target_topic_, estop_request_topic_, control_state_topic_;
++  std::string arm_joint_target_topic_;
+ 
+   // ── ROS ──
+   rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr cmd_pub_;
+   rclcpp::Publisher<armpi_interfaces::msg::ArmTarget>::SharedPtr arm_pub_;
++  rclcpp::Publisher<armpi_interfaces::msg::ArmJointTarget>::SharedPtr arm_joint_pub_;
+   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr estop_pub_;
+   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr state_pub_;
+   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr control_state_sub_;
+diff --git a/ros2_ws/src/armpi_vr_bridge/include/armpi_vr_bridge/session.hpp b/ros2_ws/src/armpi_vr_bridge/include/armpi_vr_bridge/session.hpp
+index 413984c..d3fa385 100644
+--- a/ros2_ws/src/armpi_vr_bridge/include/armpi_vr_bridge/session.hpp
++++ b/ros2_ws/src/armpi_vr_bridge/include/armpi_vr_bridge/session.hpp
+@@ -33,9 +33,11 @@ struct ArmOutput {
+   bool active{false};
+   bool has_goal{false};
+   double x{0.0}, y{0.0}, z{0.0}, pitch{0.0}, gripper{0.0};
++  bool joint_mode{false};
++  std::array<double, 4> joints{};
+   bool operator==(const ArmOutput& o) const {
+     return active == o.active && has_goal == o.has_goal && x == o.x && y == o.y && z == o.z &&
+-           pitch == o.pitch && gripper == o.gripper;
++           pitch == o.pitch && gripper == o.gripper && joint_mode == o.joint_mode && joints == o.joints;
+   }
+   bool operator!=(const ArmOutput& o) const { return !(*this == o); }
+ };
+@@ -46,9 +48,12 @@ struct ControlState {
+   bool fault{false};
+   std::string fault_reason;
+   bool udp_allowed{false};
++  bool supports_joint_control{false};
++  std::string joint_command_schema;
+ };
+ 
+ struct SessionConfig {
++  bool joint_control_enabled{true};
+   double base_watchdog_s{0.4};
+   double arm_watchdog_s{0.4};
+   double lease_s{1.0};
+@@ -75,6 +80,7 @@ struct HandleResult {
+ };
+ 
+ struct SessionSnapshot {
++  bool supports_joint_control{false};
+   std::optional<std::string> owner;
+   std::optional<std::string> owner_addr;
+   ChannelState base_state{ChannelState::kAwaitingNeutral};
+@@ -119,6 +125,7 @@ class Session {
+   std::optional<std::string> fault() const;
+   const std::optional<std::string>& owner() const { return owner_; }
+   bool udp_permitted() const { return gate_permitted_; }
++  bool supports_joint_control(double now) const;
+   BaseTarget base_output() const { return base_.target; }
+   ArmOutput arm_output() const;
+   SessionSnapshot snapshot(double now) const;
+diff --git a/ros2_ws/src/armpi_vr_bridge/src/bridge_node.cpp b/ros2_ws/src/armpi_vr_bridge/src/bridge_node.cpp
+index 1b509ce..70d2639 100644
+--- a/ros2_ws/src/armpi_vr_bridge/src/bridge_node.cpp
++++ b/ros2_ws/src/armpi_vr_bridge/src/bridge_node.cpp
+@@ -29,6 +29,7 @@ VrBridgeNode::VrBridgeNode(const rclcpp::NodeOptions& options) : rclcpp::Node("a
+ 
+   cmd_pub_ = create_publisher<geometry_msgs::msg::TwistStamped>(cmd_vel_topic_, reliable_depth(1));
+   arm_pub_ = create_publisher<armpi_interfaces::msg::ArmTarget>(arm_target_topic_, reliable_depth(1));
++  arm_joint_pub_ = create_publisher<armpi_interfaces::msg::ArmJointTarget>(arm_joint_target_topic_, reliable_depth(1));
+   estop_pub_ = create_publisher<std_msgs::msg::String>(estop_request_topic_, reliable_depth(10));
+   state_pub_ = create_publisher<std_msgs::msg::String>("~/state", latched_state());
+ 
+@@ -121,6 +122,7 @@ void VrBridgeNode::load_parameters() {
+   session_cfg_.lease_s = declare_parameter<double>("lease_sec", 1.0);
+   session_cfg_.control_state_max_age_s = declare_parameter<double>("control_state_max_age_sec", 2.0);
+   session_cfg_.accept_estop_from_any_client = declare_parameter<bool>("accept_estop_from_any_client", true);
++  session_cfg_.joint_control_enabled = declare_parameter<bool>("arm.joint_control_enabled", true);
+   const int64_t retired = declare_parameter<int64_t>("retired_limit", 1024);
+   if (retired < 1 || retired > 1000000) throw std::invalid_argument("retired_limit 은 1~1000000 이어야 합니다");
+   session_cfg_.retired_limit = static_cast<std::size_t>(retired);
+@@ -175,6 +177,7 @@ void VrBridgeNode::load_parameters() {
+   arm_frame_id_ = declare_parameter<std::string>("arm_frame_id", "armpi_arm_base");
+   cmd_vel_topic_ = declare_parameter<std::string>("cmd_vel_topic", "/armpi/cmd_vel");
+   arm_target_topic_ = declare_parameter<std::string>("arm_target_topic", "/armpi/arm/target");
++  arm_joint_target_topic_ = declare_parameter<std::string>("arm_joint_target_topic", "/armpi/arm/joint_target");
+   estop_request_topic_ = declare_parameter<std::string>("estop_request_topic", "/armpi/estop_request");
+   control_state_topic_ = declare_parameter<std::string>("control_state_topic", "/armpi/control_state");
+ 
+@@ -225,6 +228,10 @@ void VrBridgeNode::on_control_state(const std_msgs::msg::String::SharedPtr msg)
+   }
+   cs.fault = fault->boolean;
+   cs.udp_allowed = udp->boolean;
++  const auto* supports = v.find("supports_joint_control");
++  const auto* schema = v.find("joint_command_schema");
++  cs.supports_joint_control = supports && supports->is_bool() && supports->boolean;
++  cs.joint_command_schema = schema && schema->is_string() ? schema->string : "";
+   if (const auto* r = v.find("fault_reason"); r && r->type == json::Type::kString) cs.fault_reason = r->string;
+   server_->set_control_state(cs);
+   publish_state(false);
+@@ -277,6 +284,18 @@ void VrBridgeNode::publish_cmd_vel_locked(const BaseTarget& t) {
+ }
+ 
+ void VrBridgeNode::publish_arm_locked(const ArmOutput& a) {
++  if (a.joint_mode) {
++    armpi_interfaces::msg::ArmJointTarget msg;
++    msg.header.stamp = now();
++    msg.header.frame_id = arm_frame_id_;
++    msg.active = a.active;
++    msg.positions = a.joints;
++    msg.gripper = a.gripper;
++    arm_joint_pub_->publish(msg);
++    last_arm_ = a;
++    last_arm_pub_ = monotonic_seconds();
++    return;
++  }
+   armpi_interfaces::msg::ArmTarget msg;
+   msg.header.stamp = now();
+   msg.header.frame_id = arm_frame_id_;
+@@ -322,8 +341,10 @@ std::string VrBridgeNode::state_json(const SessionSnapshot& s, const RxSummary&
+     reasons += json::quote(kv.first) + ":" + std::to_string(kv.second);
+   }
+   reasons += "}";
+-  std::string j = "{";
++  std::string j = "{\"source\":\"armpi_vr_bridge\",";
+   j += "\"owner\":" + opt_str(s.owner);
++  j += std::string(",\"supports_joint_control\":") + jbool(s.supports_joint_control);
++  j += ",\"joint_command_schema\":" + json::quote(s.supports_joint_control ? armpi_protocol::kJointCommandSchema : "");
+   j += ",\"owner_addr\":" + opt_str(s.owner_addr);
+   j += ",\"base_state\":" + json::quote(to_string(s.base_state));
+   j += ",\"arm_state\":" + json::quote(to_string(s.arm_state));
+@@ -347,6 +368,10 @@ std::string VrBridgeNode::state_json(const SessionSnapshot& s, const RxSummary&
+   j += ",\"base_target\":{\"vx\":" + json::number(s.base_target.vx) + ",\"vy\":" + json::number(s.base_target.vy) +
+        ",\"wz\":" + json::number(s.base_target.wz) + "}";
+   const auto& a = s.arm_output;
++  j += ",\"arm_command_mode\":" + json::quote(a.joint_mode ? "joint" : "cartesian");
++  j += ",\"arm_joint_target\":[";
++  for (std::size_t i = 0; i < a.joints.size(); ++i) j += (i ? "," : "") + json::number(a.joints[i]);
++  j += "]";
+   j += std::string(",\"arm_target\":{\"active\":") + jbool(a.active) + ",\"has_goal\":" + jbool(a.has_goal) +
+        ",\"x\":" + json::number(a.x) + ",\"y\":" + json::number(a.y) + ",\"z\":" + json::number(a.z) +
+        ",\"pitch\":" + json::number(a.pitch) + ",\"gripper\":" + json::number(a.gripper) + "}";
+diff --git a/ros2_ws/src/armpi_vr_bridge/src/session.cpp b/ros2_ws/src/armpi_vr_bridge/src/session.cpp
+index da05466..c92b713 100644
+--- a/ros2_ws/src/armpi_vr_bridge/src/session.cpp
++++ b/ros2_ws/src/armpi_vr_bridge/src/session.cpp
+@@ -72,8 +72,15 @@ ArmOutput Session::arm_output() const {
+   return o;
+ }
+ 
++bool Session::supports_joint_control(double now) const {
++  return cfg_.joint_control_enabled && cs_received_ && now >= cs_rx_time_ &&
++    now - cs_rx_time_ <= cfg_.control_state_max_age_s && cs_.supports_joint_control &&
++    cs_.joint_command_schema == armpi_protocol::kJointCommandSchema;
++}
++
+ SessionSnapshot Session::snapshot(double now) const {
+   SessionSnapshot s;
++  s.supports_joint_control = supports_joint_control(now);
+   s.owner = owner_;
+   if (owner_addr_) s.owner_addr = owner_addr_->to_string();
+   s.base_state = base_state();
+@@ -99,10 +106,15 @@ SessionSnapshot Session::snapshot(double now) const {
+ std::vector<std::string> Session::set_control_state(const ControlState& state, double now) {
+   const bool em_before = emergency_stop();
+   const bool fault_before = fault().has_value();
++  const bool joint_before = supports_joint_control(now);
+   cs_ = state;
+   cs_received_ = true;
+   cs_rx_time_ = now;
+   std::vector<std::string> ev;
++  if (joint_before && !supports_joint_control(now) && arm_.goal.joint_mode) {
++    reset_arm();
++    ev.push_back("Joint capability removed; arm stopped and neutral required");
++  }
+   const bool em_after = emergency_stop();
+   if (em_before != em_after) {
+     reset_all();
+@@ -129,6 +141,10 @@ void Session::enter_fault(const std::string& reason) {
+ 
+ std::vector<std::string> Session::check_timeouts(double now) {
+   std::vector<std::string> ev;
++  if (arm_.active && arm_.goal.joint_mode && !supports_joint_control(now)) {
++    reset_arm();
++    ev.push_back("Joint capability expired; arm stopped and neutral required");
++  }
+   if (base_.last_rx && now - *base_.last_rx >= cfg_.base_watchdog_s) {
+     reset_base();
+     base_.timed_out = true;
+@@ -279,6 +295,7 @@ HandleResult Session::apply(const Packet& p, double now) {
+     case PacketType::kCommand:
+       return apply_base(p, now);
+     case PacketType::kArmCommand:
++    case PacketType::kArmJointCommand:
+       return apply_arm(p, now);
+   }
+   return reject(p.client_id, p.sequence, Reason::kInvalidPacket, p.channel(), "알 수 없는 type");
+@@ -312,6 +329,9 @@ HandleResult Session::apply_base(const Packet& p, double now) {
+ }
+ 
+ HandleResult Session::apply_arm(const Packet& p, double now) {
++  const bool joint = p.type == PacketType::kArmJointCommand;
++  if (joint && !supports_joint_control(now))
++    return reject(p.client_id, p.sequence, Reason::kUnsupportedProtocol, Channel::kArm, "Joint capability unavailable");
+   if (!p.control_active) {
+     std::optional<std::string> ev;
+     if (!fault() && !emergency_stop()) {
+@@ -320,6 +340,7 @@ HandleResult Session::apply_arm(const Packet& p, double now) {
+       arm_.timed_out = false;
+       arm_.active = false;
+       arm_.last_rx = now;
++      arm_.goal.joint_mode = joint;
+     }
+     HandleResult r = accept(p, ev);
+     r.arm_accepted = true;
+@@ -327,12 +348,29 @@ HandleResult Session::apply_arm(const Packet& p, double now) {
+   }
+   if (auto f = fault()) return reject(p.client_id, p.sequence, Reason::kFault, Channel::kArm, *f);
+   if (emergency_stop()) return reject(p.client_id, p.sequence, Reason::kEmergencyStop, Channel::kArm, "비상정지 중");
++  if (arm_.goal.joint_mode != joint) {
++    reset_arm();
++    return reject(p.client_id, p.sequence, Reason::kNeutralRequired, Channel::kArm, "Mode change requires a typed neutral first");
++  }
+   if (!arm_.neutral_confirmed) {
+     return reject(p.client_id, p.sequence, Reason::kNeutralRequired, Channel::kArm, "팔 중립 확인 전");
+   }
+   if (!gate_permitted_) {
+     return reject(p.client_id, p.sequence, Reason::kNotOwner, Channel::kArm, blocked_reason_.value_or("차단"));
+   }
++  if (joint) {
++    const armpi_kinematics::JointAngles q{p.joints[0], p.joints[1], p.joints[2], p.joints[3]};
++    if (!armpi_kinematics::safe_joint_target(cfg_.kinematics, cfg_.workspace, q))
++      return reject(p.client_id, p.sequence, Reason::kWorkspaceLimit, Channel::kArm, "Joint/TCP/link envelope rejected");
++    arm_.active = true;
++    arm_.goal.has_goal = true;
++    arm_.goal.joints = p.joints;
++    arm_.goal.gripper = p.gripper;
++    arm_.last_rx = now;
++    HandleResult r = accept(p);
++    r.arm_accepted = true;
++    return r;
++  }
+   const armpi_kinematics::Pose pose{p.x, p.y, p.z, p.pitch};
+   // 거부는 목표를 바꾸지 않고 watchdog 도 갱신하지 않는다.
+   if (!armpi_kinematics::inside(cfg_.workspace, pose)) {
+diff --git a/ros2_ws/src/armpi_vr_bridge/src/udp_server.cpp b/ros2_ws/src/armpi_vr_bridge/src/udp_server.cpp
+index e40366c..8b39fb0 100644
+--- a/ros2_ws/src/armpi_vr_bridge/src/udp_server.cpp
++++ b/ros2_ws/src/armpi_vr_bridge/src/udp_server.cpp
+@@ -1,6 +1,7 @@
+ #include "armpi_vr_bridge/udp_server.hpp"
+ 
+ #include <arpa/inet.h>
++#include <fcntl.h>
+ #include <netinet/in.h>
+ #include <poll.h>
+ #include <sys/socket.h>
+@@ -26,8 +27,17 @@ namespace {
+ int open_udp(const std::string& bind_address, uint16_t port, uint16_t& bound) {
+   uint32_t ip = 0;
+   if (!parse_ipv4(bind_address, ip)) throw std::invalid_argument("bind_address 가 잘못되었습니다: " + bind_address);
++#ifdef SOCK_CLOEXEC
+   const int fd = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
++#else
++  const int fd = ::socket(AF_INET, SOCK_DGRAM, 0);
++#endif
+   if (fd < 0) throw std::system_error(errno, std::generic_category(), "UDP 소켓 생성 실패");
++#ifndef SOCK_CLOEXEC
++  if (::fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
++    const int e = errno; ::close(fd); throw std::system_error(e, std::generic_category(), "UDP close-on-exec failed");
++  }
++#endif
+   // SO_REUSEADDR 금지: Linux 에서 두 서버가 같은 UDP 포트를 나눠 받게 된다.
+   sockaddr_in addr{};
+   addr.sin_family = AF_INET;
+diff --git a/docs/12_JOINT_EXTENSION_V1.md b/docs/12_JOINT_EXTENSION_V1.md
+new file mode 100644
+index 0000000..c8fdc8b
+--- /dev/null
++++ b/docs/12_JOINT_EXTENSION_V1.md
+@@ -0,0 +1,100 @@
++# Local v3 joint extension, 2026-11-05
++
++This additive change targets `942a6feddd10eeabee421048f3e411d14b81d9a4`.
++Existing Cartesian/base/event packet field sets, eight-field ACKs, UDP ports,
++discovery reply shape, and existing web/Mac/Python clients remain unchanged.
++It has not been deployed to a robot.
++
++## Capability and schema
++
++`/armpi/status` (source `armpi_control`) adds `supports_joint_control` boolean
++and `joint_command_schema` string. `/armpi/control_state` carries the same
++control capability. `/armpi_vr_bridge/state` (source `armpi_vr_bridge`) adds
++the same fields, but only reports support if bridge support is enabled and a
++fresh (default <=2 seconds) control_state declares the exact schema.
++The schema string is `arm_joint_command_v1`, empty when unavailable.
++Clients must receive fresh compatible declarations from **both** status and
++bridge state before selecting joint mode; no Cartesian fallback is permitted.
++`arm.joint_control_enabled` defaults true in the extended build and can disable
++support independently at either node. An older control node never advertises
++this capability, so a new bridge rejects joint packets with existing
++`unsupported_protocol`. Older bridges reject the new type as invalid_packet.
++
++## Wire and ROS
++
++```json
++{"protocol":3,"type":"arm_joint_command","client_id":"d8b27f10-09a8-4c21-b649-1e7058d46b72","sequence":42,"control_active":true,"joints":[0.0,0.5,-1.0,0.2],"gripper":0.3}
++```
++
++Exactly seven fields. `joints` is exactly four finite JSON numbers in q1,q2,q3,q4
++order, in radians. `gripper` is finite [0,1] (0 open,1 closed), **not** r_joint
++radians. q5 remains the configured fixed servo value. UUID/integer sequence,
++duplicate keys, booleans and packet size follow the existing strict v3 rules.
++Inactive packets retain numeric/array shape validation but their goal is not
++applied and need not be in the active safety envelope.
++
++`/armpi/arm/joint_target`: `armpi_interfaces/msg/ArmJointTarget`, reliable depth1.
++Fields: std_msgs/Header (`armpi_arm_base`, ROS publication timestamp), bool
++active, float64[4] positions (radians), float64 gripper ([0,1]). The bridge emits
++accepted targets immediately and active goals at its existing20Hz publication
++rate. The control callback rejects stale/future or wrong-frame active messages
++using the configured target age limit. Neutral remains safe to apply.
++
++## Shared session, mode and control
++
++Both arm types use the **same** arm channel, owner UUID+endpoint, sequence,
++watchdog, lease, inhibit/fault and servo output. `control_active=false` chooses
++that packet's arm mode and confirms neutral without applying a new target.
++An active packet from a different mode stops/disarms the arm and returns
++`neutral_required`; it never changes mode automatically. The client must release
++the old grab, send a typed destination neutral, receive idle, synchronize a fresh
++pose, then require a new grab. Timeout, clear, disconnect or capability loss
++disarm the channel; no old active packet is restored.
++
++Joint control forwards requested q directly through per-joint rate limiting
++to the servo conversion layer. There is **no FK->IK** command conversion. FK is
++used only for reporting and configured safety checks: joint/physical servo
++limits, TCP workspace, elbow and wrist minimum floor and minimum elbow bend.
++Each limited intermediate q is checked again. This is a geometric envelope,
++not a complete CAD self/chassis collision solution; physical calibration and
++collision clearances remain unverified. A rejected target does not refresh the
++arm watchdog or change its last accepted goal (existing owner lease semantics
++still refresh on new-owner sequences before semantic validation).
++
++Both arm control modes share the configured max joint rate (default2rad/s),
++gripper rate and MOVE duration; per-tick catch-up is capped at50ms. Joint mode
++status is `joint_tracking`, Cartesian `tracking`, idle `hold`.
++
++## STOP and recovery
++
++hold/release/watchdog/estop now issue MOVE_STOP to all six servos before any
++position reads, retaining torque. This also cancels an in-progress timed home
++or diagnostic movement when explicit hold/estop is requested. The stopped
++command state is synchronized from successful bounded POS_READs, never from
++the previous goal. Failed STOP latches fault. Successful STOP but incomplete
++position reads marks the arm uninitialized and requires explicit home recovery;
++no later grab guesses the pose. Old pre-stop feedback is invalidated.
++Reads use existing configured serial timeout/attempts (default10ms,2 attempts)
++and can delay the executor; real loop latency and STOP semantics require device
++validation. Regular inactive UDP heartbeats do not cancel an independent home
++already started through its service. No torque-unload command is introduced.
++
++## Validation commands
++
++```sh
++python3 scripts/test_joint_extension.py --no-network
++python3 scripts/test_joint_extension.py
++python3 -m unittest discover -s protocol_v3 -p test_joint_extension.py -v
++python3 scripts/test_joint_mock.py --json-report /tmp/armpi-conformance.json
++```
++
++The portable executable compiles actual parser, session, UdpServer, arm/chassis
++controllers and mock hardware without ROS/gtest. Its network fixture binds
++loopback ephemeral ports only and checks actual servo/wheel writes. The Python
++mock is a separate reference implementation, clearly identified as mock, with
++both capability topics and strict Unity-compatible telemetry. Its joint path
++does not call IK and publishes r_joint radians rather than normalized gripper.
++The original conformance cases run unchanged, with joint extension cases opt-in.
++ROS message generation/full Humble node integration, real robot/Quest operation,
++physical STOP timing, collision safety and measured accuracy remain separate
++validation requirements. See parent project validation records for actual runs.
+diff --git a/protocol_v3/test_joint_extension.py b/protocol_v3/test_joint_extension.py
+new file mode 100644
+index 0000000..1932ba1
+--- /dev/null
++++ b/protocol_v3/test_joint_extension.py
+@@ -0,0 +1,82 @@
++import copy
++import json
++import math
++import unittest
++from mock_robot import DEFAULT_CONFIG, MockRobot, PacketError, parse_packet
++from armpi_v3_client import encode_arm_joint_command
++
++
++class JointExtensionTests(unittest.TestCase):
++    def setUp(self):
++        self.robot = MockRobot(copy.deepcopy(DEFAULT_CONFIG), bind="127.0.0.1", port=0,
++                               discovery_port=0, rosbridge_port=0, camera_port=0)
++        self.robot.log = lambda message: None
++        self.cid = "d8b27f10-09a8-4c21-b649-1e7058d46b72"
++        self.seq = 0
++        self.q = list(self.robot.arm_sim.joint_positions)
++
++    def send(self, active, q=None, kind="arm_joint_command", at=100.0):
++        self.seq += 1
++        data = encode_arm_joint_command(self.cid, self.seq, active, q or self.q, .2)
++        if kind == "arm_command":
++            value = dict(protocol=3, type=kind, client_id=self.cid, sequence=self.seq,
++                         control_active=active, **self.robot.cfg["arm"]["home"])
++            data = json.dumps(value).encode()
++        return self.robot.session.handle(data, ("127.0.0.1", 40000), at)[0]
++
++    def test_joint_neutral_mode_barrier_and_watchdog(self):
++        self.assertEqual(self.send(True)["reason"], "neutral_required")
++        self.assertEqual(self.send(False)["state"], "idle")
++        self.assertTrue(self.send(True)["accepted"])
++        self.assertEqual(self.send(True, kind="arm_command")["reason"], "neutral_required")
++        self.assertFalse(self.robot.session.arm.active)
++        self.assertTrue(self.send(False, kind="arm_command")["accepted"])
++        self.assertTrue(self.send(True, kind="arm_command")["accepted"])
++        self.send(False)
++        self.send(True)
++        self.robot.session.check_timeouts(100.5)
++        self.assertEqual(self.robot.session.state_of(self.robot.session.arm), "timeout")
++
++    def test_joint_tracking_uses_q_directly_without_ik(self):
++        self.send(False)
++        target = list(self.q)
++        target[0] += .1
++        self.assertTrue(self.send(True, target)["accepted"])
++        self.robot.kin.inverse = lambda *args: self.fail("joint tracking must not invoke IK")
++        for _ in range(20):
++            self.robot.arm_sim.step(.02)
++        self.assertAlmostEqual(self.robot.arm_sim.joint_positions[0], target[0])
++
++    def test_rejected_goals_do_not_feed_watchdog(self):
++        self.send(False)
++        self.send(True)
++        self.assertEqual(self.send(True, [100, 0, 0, 0], at=100.3)["reason"], "workspace_limit")
++        self.robot.session.check_timeouts(100.45)
++        self.assertEqual(self.robot.session.state_of(self.robot.session.arm), "timeout")
++
++    def test_missing_capability_rejects_even_joint_neutral(self):
++        self.robot.cfg["joint_control_enabled"] = False
++        self.assertEqual(self.send(False)["reason"], "unsupported_protocol")
++        self.assertFalse(self.robot.status()["supports_joint_control"])
++        self.assertFalse(self.robot.bridge_status()["supports_joint_control"])
++
++    def test_status_matches_unity_safety_schema_and_identifies_mock(self):
++        status = self.robot.status()
++        self.assertEqual(status["source"], "armpi_control")
++        self.assertEqual(status["hardware"], "mock")
++        for field in ("arm_initialized", "arm_ik_blocked", "battery_low", "udp_allowed", "emergency_stop", "fault"):
++            self.assertIs(type(status[field]), bool)
++        self.assertEqual(self.robot.bridge_status()["source"], "armpi_vr_bridge")
++        self.assertEqual(self.robot.bridge_status()["joint_command_schema"], "arm_joint_command_v1")
++
++    def test_strict_array_and_old_cartesian_schema(self):
++        valid = json.loads(encode_arm_joint_command(self.cid, 1, False, self.q, 0))
++        for bad in ([0, 0, 0], [True, 0, 0, 0], ["0", 0, 0, 0], [None, 0, 0, 0], [0, 0, math.inf, 0]):
++            value = dict(valid, joints=bad)
++            with self.assertRaises(PacketError):
++                parse_packet(json.dumps(value).encode())
++        self.assertTrue(self.send(False, kind="arm_command")["accepted"])
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/ros2_ws/src/armpi_interfaces/msg/ArmJointTarget.msg b/ros2_ws/src/armpi_interfaces/msg/ArmJointTarget.msg
+new file mode 100644
+index 0000000..81b313b
+--- /dev/null
++++ b/ros2_ws/src/armpi_interfaces/msg/ArmJointTarget.msg
+@@ -0,0 +1,5 @@
++# Formal UDP v3 arm_joint_command_v1 output. q1..q4 radians, joint5 configured fixed.
++std_msgs/Header header
++bool active
++float64[4] positions
++float64 gripper
+diff --git a/scripts/test_joint_extension.py b/scripts/test_joint_extension.py
+new file mode 100644
+index 0000000..78f5851
+--- /dev/null
++++ b/scripts/test_joint_extension.py
+@@ -0,0 +1,53 @@
++#!/usr/bin/env python3
++"""Build and run actual portable backend cores/mock devices; no ROS or real hardware.
++
++The network fixture binds 127.0.0.1 ephemeral UDP ports only. --no-network runs
++deterministic parser/session/controller tests without opening any socket.
++"""
++import argparse
++import os
++from pathlib import Path
++import subprocess
++import tempfile
++import json
++import time
++
++
++def main():
++    args = argparse.ArgumentParser(description=__doc__)
++    args.add_argument("--no-network", action="store_true")
++    args.add_argument("--report", type=Path)
++    options = args.parse_args()
++    root = Path(__file__).resolve().parents[1]
++    packages = root / "ros2_ws/src"
++    files = {"armpi_common": ["json"], "armpi_protocol": ["protocol", "client_codec"],
++             "armpi_kinematics": ["arm_kinematics"],
++             "armpi_hardware": ["conversions", "mock", "devices", "servo_protocol"],
++             "armpi_control": ["arm_controller", "chassis_controller", "safety"],
++             "armpi_vr_bridge": ["session", "net", "rx_stats", "discovery", "udp_server"]}
++    command = [os.environ.get("CXX", "c++"), "-std=c++17", "-pthread", "-Wall", "-Wextra", "-Wpedantic"]
++    for package, names in files.items():
++        command += ["-I", str(packages / package / "include")]
++        command += [str(packages / package / "src" / (name + ".cpp")) for name in names]
++    command.append(str(root / "tests/portable_joint_tests.cpp"))
++    with tempfile.TemporaryDirectory(prefix="armpi-joint-core-") as directory:
++        executable = str(Path(directory) / "tests")
++        started = time.monotonic()
++        build = subprocess.run(command + ["-o", executable], capture_output=True, text=True)
++        print(build.stdout + build.stderr, end="")
++        run = None
++        if build.returncode == 0:
++            run = subprocess.run([executable] + (["--no-network"] if options.no_network else []), capture_output=True, text=True)
++            print(run.stdout + run.stderr, end="")
++        if options.report:
++            options.report.parent.mkdir(parents=True, exist_ok=True)
++            options.report.write_text(json.dumps(dict(network=not options.no_network, build_command=command,
++                build_exit=build.returncode, build_output=build.stdout + build.stderr,
++                test_exit=run.returncode if run else None, test_output=run.stdout + run.stderr if run else "",
++                seconds=time.monotonic() - started), indent=2) + "\n")
++        build.check_returncode()
++        run.check_returncode()
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/scripts/test_joint_mock.py b/scripts/test_joint_mock.py
+new file mode 100644
+index 0000000..bdb8ddf
+--- /dev/null
++++ b/scripts/test_joint_mock.py
+@@ -0,0 +1,35 @@
++#!/usr/bin/env python3
++"""Loopback-only original v3 conformance plus opt-in joint extension against Python reference mock."""
++import copy
++from pathlib import Path
++import socket
++import subprocess
++import sys
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT / "protocol_v3"))
++from mock_robot import DEFAULT_CONFIG, MockRobot
++
++
++def free_port(kind):
++    with socket.socket(socket.AF_INET, kind) as sock:
++        sock.bind(("127.0.0.1", 0))
++        return sock.getsockname()[1]
++
++
++def main():
++    robot = MockRobot(copy.deepcopy(DEFAULT_CONFIG), bind="127.0.0.1", port=0,
++                      discovery_port=free_port(socket.SOCK_DGRAM),
++                      rosbridge_port=free_port(socket.SOCK_STREAM), camera_port=0)
++    robot.log = lambda message: None
++    try:
++        robot.start()
++        return subprocess.call([sys.executable, str(ROOT / "protocol_v3/conformance_test.py"),
++            "--host", "127.0.0.1", "--port", str(robot.port), "--discovery-port", str(robot.discovery_port),
++            "--rosbridge-port", str(robot.rosbridge_port), "--joint-extension"] + sys.argv[1:])
++    finally:
++        robot.shutdown()
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/tests/fixtures/README.md b/tests/fixtures/README.md
+new file mode 100644
+index 0000000..4b6a02a
+--- /dev/null
++++ b/tests/fixtures/README.md
+@@ -0,0 +1,6 @@
++These three envelopes are synthetic offline examples from the Python reference
++mock constructor. They are not recordings from a physical robot or a running ROS
++node. The joint publication timestamp42.5 is deliberately synthetic and must not
++be interpreted as a measured servo timestamp. Both capability topics advertise
++the additive arm_joint_command_v1 schema; hardware/source metadata identifies
++the simulated implementation. r_joint is radians, not normalized gripper.
+diff --git a/tests/fixtures/bridge_state.json b/tests/fixtures/bridge_state.json
+new file mode 100644
+index 0000000..7baf18b
+--- /dev/null
++++ b/tests/fixtures/bridge_state.json
+@@ -0,0 +1,7 @@
++{
++  "op": "publish",
++  "topic": "/armpi_vr_bridge/state",
++  "msg": {
++    "data": "{\"source\": \"armpi_vr_bridge\", \"hardware\": \"mock\", \"simulator\": \"python_reference\", \"supports_joint_control\": true, \"joint_command_schema\": \"arm_joint_command_v1\", \"owner\": null, \"owner_addr\": null, \"base_state\": \"awaiting_neutral\", \"arm_state\": \"awaiting_neutral\", \"emergency_stop\": false, \"estop_sources\": [], \"fault\": false, \"fault_reason\": \"\", \"udp_allowed\": true, \"battery_v\": 7.6, \"battery_low\": false, \"arm_initialized\": true, \"arm_mode\": \"hold\", \"arm_ik_blocked\": false, \"arm_last_target_result\": \"accepted\", \"position_source\": \"commanded\", \"arm_target\": {\"x\": 0.1047, \"y\": 0.0, \"z\": 0.0753, \"pitch\": -1.0263, \"gripper\": 0.0}, \"arm_current\": {\"x\": 0.1047, \"y\": 0.0, \"z\": 0.0753, \"pitch\": -1.0263, \"gripper\": 0.0}, \"arm_moving\": false, \"base_cmd\": {\"vx\": 0.0, \"vy\": 0.0, \"wz\": 0.0}, \"odom\": {\"x\": 0.0, \"y\": 0.0, \"yaw\": 0.0}, \"last_sequence\": -1, \"last_reason\": \"ok\", \"packets\": 0, \"udp_permitted\": true}"
++  }
++}
+diff --git a/tests/fixtures/joint_states.json b/tests/fixtures/joint_states.json
+new file mode 100644
+index 0000000..5336771
+--- /dev/null
++++ b/tests/fixtures/joint_states.json
+@@ -0,0 +1,31 @@
++{
++  "op": "publish",
++  "topic": "/joint_states",
++  "msg": {
++    "header": {
++      "stamp": {
++        "sec": 42,
++        "nanosec": 500000000
++      },
++      "frame_id": "base_link"
++    },
++    "name": [
++      "joint1",
++      "joint2",
++      "joint3",
++      "joint4",
++      "joint5",
++      "r_joint"
++    ],
++    "position": [
++      0.0,
++      0.5239311131547728,
++      -1.3615343519977712,
++      -1.7594930879518982,
++      0.0,
++      -1.780235837034216
++    ],
++    "velocity": [],
++    "effort": []
++  }
++}
+diff --git a/tests/fixtures/status.json b/tests/fixtures/status.json
+new file mode 100644
+index 0000000..415752b
+--- /dev/null
++++ b/tests/fixtures/status.json
+@@ -0,0 +1,7 @@
++{
++  "op": "publish",
++  "topic": "/armpi/status",
++  "msg": {
++    "data": "{\"source\": \"armpi_control\", \"hardware\": \"mock\", \"simulator\": \"python_reference\", \"supports_joint_control\": true, \"joint_command_schema\": \"arm_joint_command_v1\", \"owner\": null, \"owner_addr\": null, \"base_state\": \"awaiting_neutral\", \"arm_state\": \"awaiting_neutral\", \"emergency_stop\": false, \"estop_sources\": [], \"fault\": false, \"fault_reason\": \"\", \"udp_allowed\": true, \"battery_v\": 7.6, \"battery_low\": false, \"arm_initialized\": true, \"arm_mode\": \"hold\", \"arm_ik_blocked\": false, \"arm_last_target_result\": \"accepted\", \"position_source\": \"commanded\", \"arm_target\": {\"x\": 0.1047, \"y\": 0.0, \"z\": 0.0753, \"pitch\": -1.0263, \"gripper\": 0.0}, \"arm_current\": {\"x\": 0.1047, \"y\": 0.0, \"z\": 0.0753, \"pitch\": -1.0263, \"gripper\": 0.0}, \"arm_moving\": false, \"base_cmd\": {\"vx\": 0.0, \"vy\": 0.0, \"wz\": 0.0}, \"odom\": {\"x\": 0.0, \"y\": 0.0, \"yaw\": 0.0}, \"last_sequence\": -1, \"last_reason\": \"ok\", \"packets\": 0}"
++  }
++}
+diff --git a/tests/portable_joint_tests.cpp b/tests/portable_joint_tests.cpp
+new file mode 100644
+index 0000000..1d55a72
+--- /dev/null
++++ b/tests/portable_joint_tests.cpp
+@@ -0,0 +1,210 @@
++#include <arpa/inet.h>
++#include <sys/socket.h>
++#include <unistd.h>
++#include <array>
++#include <chrono>
++#include <cmath>
++#include <iostream>
++#include <memory>
++#include <mutex>
++#include <stdexcept>
++#include <string>
++#include <thread>
++#include "armpi_common/json.hpp"
++#include "armpi_control/arm_controller.hpp"
++#include "armpi_control/chassis_controller.hpp"
++#include "armpi_hardware/mock.hpp"
++#include "armpi_protocol/client_codec.hpp"
++#include "armpi_vr_bridge/udp_server.hpp"
++
++namespace ap = armpi_protocol;
++namespace av = armpi_vr_bridge;
++namespace ac = armpi_control;
++namespace ah = armpi_hardware;
++namespace ak = armpi_kinematics;
++int checks = 0;
++void need(bool ok, const char* why) { ++checks; if (!ok) throw std::runtime_error(why); }
++const std::string id = "d8b27f10-09a8-4c21-b649-1e7058d46b72";
++const std::string other = "c8b27f10-09a8-4c21-b649-1e7058d46b73";
++ac::ArmConfig config() {
++  ac::ArmConfig c;
++  c.kinematics.base_height_m=.064605; c.kinematics.upper_arm_m=.10048;
++  c.kinematics.forearm_m=.094714; c.kinematics.hand_m=.16331;
++  c.kinematics.j2_offset=-M_PI/2;
++  c.kinematics.min_wrist_height_m=0; c.kinematics.min_elbow_bend_rad=.05;
++  const double lo[4]{-2.0943951023931953,-M_PI/2,-2.0943951023931953,-1.8325957145940461};
++  for (int i=0;i<4;++i) { c.kinematics.joint_min[i]=lo[i]; c.kinematics.joint_max[i]=-lo[i]; }
++  c.workspace={.05,.32,-.25,.25,-.08,.32};
++  return c;
++}
++std::array<double,4> home_q() {
++  auto c=config(); std::array<double,4> q{};
++  for (int i=0;i<4;++i) q[i]=ah::servo_to_joint(i,c.home_servo_values[ah::kJointServoIds[i]-1]);
++  return q;
++}
++av::ControlState support() {
++  av::ControlState c; c.udp_allowed=true; c.supports_joint_control=true; c.joint_command_schema=ap::kJointCommandSchema; return c;
++}
++av::SessionConfig session_config() {
++  av::SessionConfig c; c.kinematics=config().kinematics; c.workspace=config().workspace; return c;
++}
++std::string joint(int seq, bool active=true, std::array<double,4> q=home_q(), std::string cid=id) {
++  return ap::encode_arm_joint_command(cid,seq,active,q,.2);
++}
++void parser_tests() {
++  auto parsed=ap::parse_packet(joint(1));
++  need(parsed.ok() && parsed.packet->channel()==ap::Channel::kArm,"new type parsed as arm");
++  need(parsed.packet->joints==home_q(),"joint encoder retains numeric precision");
++  need(ap::parse_packet(joint(2,false,{100,100,100,100})).ok(),"neutral syntax does not apply active envelope");
++  for (const std::string bad : {"[true,0,0,0]","[0,0,0]","[0,0,0,0,0]","[0,0,\"0\",0]","[0,0,null,0]","[0,0,NaN,0]","[0,0,1e999,0]"}) {
++    auto text=joint(3); auto first=text.find('['), last=text.find(']'); text.replace(first,last-first+1,bad);
++    auto result=ap::parse_packet(text); need(!result.ok(),"bad joint array rejected");
++  }
++  auto duplicate=joint(4); duplicate.insert(1,"\"joints\":[0,0,0,0],");
++  need(!ap::parse_packet(duplicate).ok(),"duplicate joints rejected");
++  auto old=ap::encode_command(id,5,false,0,0,0);
++  need(ap::parse_packet(old).ok(),"legacy base unchanged");
++  need(ap::parse_packet(ap::encode_arm_command(id,6,false,ap::kDefaultHome)).ok(),"legacy Cartesian unchanged");
++  auto ack=ap::encode_ack({id,1,true,ap::Reason::kOk,false,ap::ChannelState::kIdle});
++  armpi_common::json::Value value; std::string error;
++  need(armpi_common::json::parse(ack,value,error) && value.object.size()==8,"ACK remains eight fields");
++}
++void session_tests() {
++  av::Session s(session_config()); double now=100;
++  const auto from=av::Endpoint::from("127.0.0.1",40001), foreign=av::Endpoint::from("127.0.0.1",40002);
++  av::ControlState old; old.udp_allowed=true; s.set_control_state(old,now);
++  need(s.handle_datagram(joint(1,false),from,now).ack.reason==ap::Reason::kUnsupportedProtocol,"old control cannot enable joint extension");
++  s.set_control_state(support(),now);
++  need(s.supports_joint_control(now),"bridge and fresh control capabilities agree");
++  need(s.handle_datagram(joint(2),from,now+.01).ack.reason==ap::Reason::kNeutralRequired,"joint active needs typed neutral");
++  need(s.handle_datagram(joint(3,false),from,now+.02).ack.state==ap::ChannelState::kIdle,"joint neutral is idle");
++  need(s.handle_datagram(joint(4),from,now+.03).ack.accepted,"joint active accepted");
++  need(s.arm_output().joint_mode && s.arm_output().joints==home_q(),"joint goal retained without IK");
++  need(s.base_state()==ap::ChannelState::kAwaitingNeutral,"arm neutral cannot arm base");
++  need(s.handle_datagram(joint(4),from,now+.04).ack.reason==ap::Reason::kOutOfOrder,"duplicates rejected");
++  need(s.handle_datagram(joint(5,true,home_q(),other),foreign,now+.05).ack.reason==ap::Reason::kNotOwner,"foreign owner rejected");
++  auto cart=ap::encode_arm_command(id,6,true,ap::kDefaultHome);
++  need(s.handle_datagram(cart,from,now+.06).ack.reason==ap::Reason::kNeutralRequired && !s.arm_output().active,"cross-mode active disarms");
++  need(s.handle_datagram(ap::encode_arm_command(id,7,false,ap::kDefaultHome),from,now+.07).ack.accepted,"destination Cartesian neutral accepted");
++  need(s.handle_datagram(ap::encode_arm_command(id,8,true,ap::kDefaultHome),from,now+.08).ack.accepted,"legacy mode works after typed neutral");
++  s.handle_datagram(joint(9,false),from,now+.09);
++  auto q=home_q(); q[0]=100;
++  need(s.handle_datagram(joint(10,true,q),from,now+.1).ack.reason==ap::Reason::kWorkspaceLimit,"joint envelope rejects huge angle");
++  s.check_timeouts(now+.5);
++  need(s.arm_state()==ap::ChannelState::kTimeout,"rejected targets do not feed arm watchdog");
++  s.handle_datagram(joint(11,false),from,now+.51); s.handle_datagram(joint(12),from,now+.52);
++  s.set_control_state(old,now+.53);
++  need(!s.arm_output().active && !s.supports_joint_control(now+.53),"lost capability stops arm");
++  s.set_control_state(support(),now+.54); s.handle_datagram(joint(13,false),from,now+.55);
++  s.handle_datagram(ap::encode_event(ap::PacketType::kEmergencyStop,other,1),foreign,now+.56);
++  need(s.emergency_stop() && !s.arm_output().active,"nonowner stop retains safety priority");
++  s.handle_datagram(ap::encode_event(ap::PacketType::kClearEmergency,id,14),from,now+.57);
++  need(s.handle_datagram(joint(15),from,now+.58).ack.reason==ap::Reason::kNeutralRequired,"clear never re-arms");
++  auto fault=support(); fault.fault=true; s.set_control_state(fault,now+.59);
++  need(s.handle_datagram(joint(16),from,now+.6).ack.reason==ap::Reason::kFault,"fault rejects joint motion");
++  need(!s.supports_joint_control(now+3),"stale control capability expires");
++}
++class ReadFailureBus : public ah::MockServoBus {
++ public: using ah::MockServoBus::MockServoBus; bool fail_reads=false;
++  std::optional<int> read_position(uint8_t id,std::string* error) override {
++    if (fail_reads) { if(error)*error="read failure"; return {}; } return MockServoBus::read_position(id,error);
++  }
++};
++void controller_tests() {
++  double now=100; auto cfg=config();
++  auto bus=std::make_shared<ReadFailureBus>([&]{return now;}); ac::ArmController arm(cfg,bus); std::string why;
++  need(arm.validate(&why),"actual robot geometry validates"); need(arm.home(now,&why),"mock home starts");
++  now+=.25; const double stopped=bus->position(4); arm.hold();
++  need(!arm.busy(now) && arm.initialized(),"STOP cancels timed home and resynchronizes");
++  now+=2; need(std::abs(bus->position(4)-stopped)<.01,"timed home cannot continue after hold");
++  need(std::abs(arm.commanded_servo()[4]-stopped)<1,"stopped state comes from feedback, not old goal");
++  need(bus->unload_commands()==0,"STOP never unloads torque");
++  need(arm.home(now,&why),"explicit home recovery"); now+=2; arm.tick(now,.02,false);
++  auto q=home_q(); q[0]+=.15;
++  need(arm.on_joint_target(true,q,.5,now,false)==ac::TargetResult::kModeNeutralRequired,"controller also requires joint neutral");
++  arm.on_joint_target(false,q,.5,now,false);
++  need(arm.on_joint_target(true,q,.5,now,false)==ac::TargetResult::kAccepted,"formal controller joint path accepted");
++  const double before=arm.reported_joint_positions()[0]; now+=.02; arm.tick(now,.02,false);
++  need(std::abs(arm.reported_joint_positions()[0]-before)<=.045,"shared joint speed bounded within servo quantum");
++  need(bus->goal(2)==500,"joint5 remains fixed");
++  now+=1; arm.tick(now,.02,false);
++  need(arm.mode()==ac::ArmMode::kHold && !arm.channel_active(now),"joint target watchdog stops actual servo model");
++  need(bus->unload_commands()==0,"watchdog retains torque");
++  arm.on_joint_target(false,q,0,now,false); arm.on_joint_target(true,q,0,now,false);
++  bus->fail_reads=true; arm.hold();
++  need(!arm.initialized() && !arm.fault(),"STOP without feedback requires explicit home rather than guessed pose");
++  need(arm.on_joint_target(true,q,0,now,false)==ac::TargetResult::kIgnoredUninitialized,"unknown stopped pose cannot resume");
++  bus->fail_reads=false; need(arm.home(now,&why),"explicit home is allowed after failed stopped read");
++  bus->set_fail(true); arm.hold();
++  need(arm.fault() && !arm.initialized(),"failed physical STOP latches fault");
++
++  // A valid alternate elbow branch proves direct joints do not roundtrip through IK.
++  cfg.workspace={-1,1,-1,1,-1,1}; cfg.kinematics.min_wrist_height_m=-1; cfg.kinematics.min_elbow_bend_rad=0;
++  cfg.home_duration_ms=0; auto directbus=std::make_shared<ah::MockServoBus>([&]{return now;});
++  ac::ArmController direct(cfg,directbus); direct.home(now,&why); direct.tick(now,.02,false);
++  q={.1,-.2,.4,-.3}; direct.on_joint_target(false,q,0,now,false);
++  for(int i=0;i<100;++i){ now+=.02; direct.on_joint_target(true,q,0,now,false); direct.tick(now,.02,false); }
++  need(std::abs(direct.reported_joint_positions()[2]-.4)<.006,"positive elbow target reaches servo directly");
++  auto pose=direct.reported_pose(); auto inverse=ak::ArmKinematics(cfg.kinematics).inverse({pose.x,pose.y,pose.z,pose.pitch});
++  need(inverse.joints.j3<0,"IK would have selected different elbow branch");
++}
++class Peer {
++ public:
++  int fd; sockaddr_in server{};
++  explicit Peer(uint16_t port){
++    fd=::socket(AF_INET,SOCK_DGRAM,0); if(fd<0)throw std::runtime_error("socket failed");
++    timeval timeout{1,0}; setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout));
++    server.sin_family=AF_INET;server.sin_port=htons(port);inet_pton(AF_INET,"127.0.0.1",&server.sin_addr);
++  }
++  ~Peer(){::close(fd);}
++  ap::AckMessage exchange(const std::string& text){
++    if(sendto(fd,text.data(),text.size(),0,reinterpret_cast<sockaddr*>(&server),sizeof(server))<0)throw std::runtime_error("send failed");
++    char data[2048]; auto count=recv(fd,data,sizeof(data),0); if(count<0)throw std::runtime_error("native UDP ACK timeout");
++    auto ack=ap::parse_ack(std::string_view(data,count)); need(ack.has_value(),"native server strict eight-field ACK");return *ack;
++  }
++};
++void network_test(){
++  std::mutex mutex; auto cfg=config(); cfg.home_duration_ms=0;
++  auto clock=av::monotonic_seconds; auto servos=std::make_shared<ah::MockServoBus>(clock);
++  auto motors=std::make_shared<ah::MockMotorBoard>(); ac::ArmController arm(cfg,servos);
++  ac::ChassisController chassis(ac::ChassisConfig{});std::string error;arm.home(clock(),&error);arm.tick(clock(),.02,false);
++  std::unique_ptr<av::UdpServer> server;
++  auto outputs=[&]{
++    auto result=server->with_session([](av::Session&s){return std::make_pair(s.base_output(),s.arm_output());});
++    std::lock_guard<std::mutex> lock(mutex);double now=clock();auto&a=result.second;
++    chassis.on_command({result.first.vx,result.first.vy,result.first.wz},now);
++    if(a.joint_mode)arm.on_joint_target(a.active,a.joints,a.gripper,now,false);
++    else arm.on_target(a.active,{a.x,a.y,a.z,a.pitch,a.gripper},now,false);
++    auto out=chassis.tick(now,.02,false);motors->set_speeds(chassis.wheel_pulses(out),&error);
++  };
++  av::ServerCallbacks callbacks;callbacks.on_packet=[&](const av::HandleResult&){outputs();};
++  callbacks.on_stop=[&](const std::string&){outputs();};
++  av::ServerConfig sc;sc.bind_address="127.0.0.1";sc.port=0;
++  server=std::make_unique<av::UdpServer>(session_config(),sc,av::SourceFilter(std::vector<std::string>{}),callbacks);
++  server->set_control_state(support());server->start();Peer peer(server->bound_port());Peer foreign(server->bound_port());
++  need(peer.exchange(ap::encode_command(id,1,false,0,0,0)).state==ap::ChannelState::kIdle,"native base neutral");
++  need(peer.exchange(joint(2,false)).state==ap::ChannelState::kIdle,"native joint neutral");
++  need(peer.exchange(ap::encode_command(id,3,true,.3,0,0)).accepted,"native base motion");
++  auto q=home_q();q[0]+=.1;
++  need(peer.exchange(joint(4,true,q)).accepted,"native direct joint motion accepted");
++  {std::lock_guard<std::mutex>lock(mutex);arm.tick(clock(),.02,false);need(servos->goal(6)>500,"actual core writes joint servo");need(motors->speeds()!=std::array<int8_t,4>{},"actual chassis core writes wheels");}
++  need(foreign.exchange(joint(1,true,q,other)).reason==ap::Reason::kNotOwner,"native endpoint owner lock");
++  need(peer.exchange(joint(4,true,q)).reason==ap::Reason::kOutOfOrder,"native duplicate sequence");
++  need(peer.exchange(ap::encode_event(ap::PacketType::kEmergencyStop,id,5)).emergency_stop,"native estop latch");
++  need(peer.exchange(joint(6,true,q)).reason==ap::Reason::kEmergencyStop,"native estop blocks both modes");
++  need(peer.exchange(ap::encode_event(ap::PacketType::kClearEmergency,id,7)).accepted,"native explicit clear");
++  need(peer.exchange(joint(8,true,q)).reason==ap::Reason::kNeutralRequired,"native clear needs fresh neutral");
++  peer.exchange(joint(9,false));peer.exchange(joint(10,true,q));
++  std::this_thread::sleep_for(std::chrono::milliseconds(470));
++  need(server->with_session([](av::Session&s){return s.arm_state();})==ap::ChannelState::kTimeout,"native watchdog expires");
++  {std::lock_guard<std::mutex>lock(mutex);need(arm.mode()==ac::ArmMode::kHold,"native watchdog reaches actual servo hold");need(servos->unload_commands()==0,"native stop never unloads");}
++  auto fault=support();fault.fault=true;server->set_control_state(fault);
++  need(peer.exchange(joint(11,true,q)).reason==ap::Reason::kFault,"native control fault gate");
++  server->shutdown();
++}
++int main(int argc,char**argv){
++  try{parser_tests();session_tests();controller_tests();
++    if(argc<2||std::string(argv[1])!="--no-network")network_test();
++    std::cout<<"PASS actual backend joint extension: "<<checks<<" assertions"<<std::endl;return 0;
++  }catch(const std::exception&e){std::cerr<<"FAIL after "<<checks<<" assertions: "<<e.what()<<std::endl;return 1;}
++}

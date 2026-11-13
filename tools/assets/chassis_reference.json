@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "file_id": "1Q-_Cj_QCy6KMw5whQZypYPddr5NELX1o",
+  "file_name": "Mecanum-Wheel Chassis.stp",
+  "bytes": 111028417,
+  "sha256": "68b44f2bb2bd043cdd185635d7735bb6160eb348ce56df14e4507b0d24419229",
+  "source_url": "https://drive.usercontent.google.com/download?id=1Q-_Cj_QCy6KMw5whQZypYPddr5NELX1o&export=download&confirm=t",
+  "official_documentation": "https://docs.hiwonder.com/projects/Black-Mecanum-Wheel-Chassis/en/latest/",
+  "units": "mm",
+  "solids": 255,
+  "gmsh_version": "4.15.2",
+  "tight_bounds_mm": [
+    -127.055475124461,
+    -137.40960150667217,
+    -46.98028349958695,
+    129.117799754747,
+    159.58726721081416,
+    50.29180460702086
+  ],
+  "approved_preview_cache": {
+    "file": "Mecanum_Chassis_Unity.obj",
+    "sha256": "e63684f8db00bf0c8295d9cad5955f41e4e533880ee9ed730d2de656e65b0011",
+    "triangles": 341428,
+    "source_to_output": "((X-cx)*0.001,(Z-minZ)*0.001,-(Y-cy)*0.001)"
+  },
+  "front_convention": "CAD -Y is provisional display front (+Unity Z); hardware front and motor IDs unverified",
+  "licensing": "Public manufacturer download; separate CAD redistribution license not located; no publication is performed"
+}

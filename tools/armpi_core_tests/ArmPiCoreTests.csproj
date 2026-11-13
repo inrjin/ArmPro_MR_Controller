@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="nunit.framework">
+      <HintPath>$(NUnitFrameworkPath)</HintPath>
+    </Reference>
+    <Compile Include="Program.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/ArmPi/ArmPiV3Messages.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/ArmPi/ArmPiV3Session.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/ArmPi/ArmPiV3Transport.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/ArmPi/ArmPiKinematics.cs"
+             Condition="Exists('../../My project/Assets/PuppyPi/ArmPi/ArmPiKinematics.cs')" />
+    <Compile Include="../../My project/Assets/PuppyPi/ArmPi/ArmPiTelemetrySchema.cs"
+             Condition="Exists('../../My project/Assets/PuppyPi/ArmPi/ArmPiTelemetrySchema.cs')" />
+    <Compile Include="../../My project/Assets/PuppyPi/ArmPi/ArmPiGrabMapping.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/ArmPi/ArmPiJointControlMath.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/ArmPi/ArmPiGripperGrabMapping.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/ArmPi/ArmPiIkRecoveryGate.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/ArmPi/ArmPiTargetProjector.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/Tests/EditMode/ArmPiV3*Tests.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/Tests/EditMode/ArmPiKinematicsTests.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/Tests/EditMode/ArmPiTelemetryTests.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/Tests/EditMode/ArmPiGrabMappingTests.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/Tests/EditMode/ArmPiJointControlMathTests.cs"
+             Condition="Exists('../../My project/Assets/PuppyPi/Tests/EditMode/ArmPiJointControlMathTests.cs')" />
+    <Compile Include="../../My project/Assets/PuppyPi/Tests/EditMode/ArmPiGripperGrabMappingTests.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/Tests/EditMode/ArmPiIkRecoveryGateTests.cs" />
+    <Compile Include="../../My project/Assets/PuppyPi/Tests/EditMode/ArmPiTargetProjectorTests.cs" />
+  </ItemGroup>
+</Project>

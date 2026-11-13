@@ -1,0 +1,57 @@
+# Display colors from pinned upstream URDF; no textures.
+newmtl base_link
+Kd 0.792160 0.819610 0.933330
+d 1.000000
+
+newmtl link1
+Kd 0.792160 0.819610 0.933330
+d 1.000000
+
+newmtl link2
+Kd 0.792160 0.819610 0.933330
+d 1.000000
+
+newmtl link3
+Kd 0.792160 0.819610 0.933330
+d 1.000000
+
+newmtl link4
+Kd 0.792157 0.819608 0.933333
+d 1.000000
+
+newmtl camera_link
+Kd 0.792157 0.819608 0.933333
+d 1.000000
+
+newmtl link5
+Kd 0.792157 0.819608 0.933333
+d 1.000000
+
+newmtl gripper_base
+Kd 0.792157 0.819608 0.933333
+d 1.000000
+
+newmtl r_link
+Kd 0.792157 0.819608 0.933333
+d 1.000000
+
+newmtl r_in_link
+Kd 0.792157 0.819608 0.933333
+d 1.000000
+
+newmtl r_out_link
+Kd 0.792157 0.819608 0.933333
+d 1.000000
+
+newmtl l_link
+Kd 0.792157 0.819608 0.933333
+d 1.000000
+
+newmtl l_in_link
+Kd 0.792157 0.819608 0.933333
+d 1.000000
+
+newmtl l_out_link
+Kd 0.792157 0.819608 0.933333
+d 1.000000
+

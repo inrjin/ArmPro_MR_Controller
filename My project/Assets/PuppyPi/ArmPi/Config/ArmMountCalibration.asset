@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 08c94785e62e574e894b50f8bc78b718, type: 3}
+  m_Name: ArmMountCalibration
+  m_EditorClassIdentifier: 
+  mountPositionMetres: {x: 0.00007025, y: 0.0929551, z: 0.0667921}
+  mountEulerDegrees: {x: 0, y: 0, z: 0}
+  mountVerified: 0
+  chassisForwardVerified: 0
+  mountSourceKind: CAD-derived manufacturer assembly reference
+  baseConfigurationReferenceVerified: 1
+  baseConfigurationReference: https://docs.hiwonder.com/projects/ArmPi_Pro/en/latest/_static/media/chapter_1/section_2_1/07.jpg
+  factorySpacerLengthMetres: 0.008
+  factorySpacerReference: https://docs.hiwonder.com/projects/ArmPi_Pro/en/latest/_static/media/chapter_1/section_2_1/01.jpg
+  mountEvidence: Factory complete FPV plate retained on M4x8 spacers. Canonical chassis
+    deck top Y=.0849551m; FPV mainplate underside raw z=0m; horizontal mainplate
+    centering yields X=.00007025,Z=.0667921m. Hole correspondence and physical transform
+    unverified. See docs/armpi/mount_geometry_evidence.json.
+  chassisForwardDefinition: Unity +Z = source STEP -Y; preview convention, not measured
+    robot front
+  showFpvBase: 1
+  urdfToBackendEulerDegrees: {x: 0, y: 90, z: 0}
+  backendToUrdfSigns:
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
+  backendToUrdfOffsets:
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  softwareFrameVerified: 1
+  backendGripperOpenServo: 75
+  backendGripperClosedServo: 450
+  visualGripperMappingEnabled: 0
+  visualGripperMappingConfirmed: 0
+  visualOpenRadians: -1.4
+  visualClosedRadians: 0
+  gripperEvidence: No validated pulse-to-gap/URDF-jaw profile for the current backend.
+    Candidate -1.4/0 endpoints are geometry tests only and remain disabled. Source
+    geometry is preserved; no nominal opening specification is used to stretch or
+    calibrate the meshes.
+  armSourceCommit: 5ab5b48bd79ab9ef58ac5fb388dd551cce493eed
+  chassisSourceSha256: 68b44f2bb2bd043cdd185635d7735bb6160eb348ce56df14e4507b0d24419229

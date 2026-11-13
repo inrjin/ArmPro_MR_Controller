@@ -1,0 +1,816 @@
+{
+  "schema_version": 1,
+  "source_commit": "5ab5b48bd79ab9ef58ac5fb388dd551cce493eed",
+  "root_link": "base_footprint",
+  "links": [
+    {
+      "name": "base_footprint",
+      "visuals": []
+    },
+    {
+      "name": "base_link",
+      "visuals": [
+        {
+          "origin_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "origin_rpy": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mesh": "Arm/base_link.obj",
+          "source_mesh": "package://armpi_fpv_description/meshes/base_link.STL",
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rgba": [
+            0.79216,
+            0.81961,
+            0.93333,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link1",
+      "visuals": [
+        {
+          "origin_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "origin_rpy": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mesh": "Arm/link1.obj",
+          "source_mesh": "package://armpi_fpv_description/meshes/link1.STL",
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rgba": [
+            0.79216,
+            0.81961,
+            0.93333,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link2",
+      "visuals": [
+        {
+          "origin_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "origin_rpy": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mesh": "Arm/link2.obj",
+          "source_mesh": "package://armpi_fpv_description/meshes/link2.STL",
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rgba": [
+            0.79216,
+            0.81961,
+            0.93333,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link3",
+      "visuals": [
+        {
+          "origin_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "origin_rpy": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mesh": "Arm/link3.obj",
+          "source_mesh": "package://armpi_fpv_description/meshes/link3.STL",
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rgba": [
+            0.79216,
+            0.81961,
+            0.93333,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link4",
+      "visuals": [
+        {
+          "origin_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "origin_rpy": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mesh": "Arm/link4.obj",
+          "source_mesh": "package://armpi_fpv_description/meshes/link4.STL",
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rgba": [
+            0.792156862745098,
+            0.819607843137255,
+            0.933333333333333,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "camera_link",
+      "visuals": [
+        {
+          "origin_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "origin_rpy": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mesh": "Arm/camera_link.obj",
+          "source_mesh": "package://armpi_fpv_description/meshes/camera_link.STL",
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rgba": [
+            0.792156862745098,
+            0.819607843137255,
+            0.933333333333333,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link5",
+      "visuals": [
+        {
+          "origin_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "origin_rpy": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mesh": "Arm/link5.obj",
+          "source_mesh": "package://armpi_fpv_description/meshes/link5.STL",
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rgba": [
+            0.792156862745098,
+            0.819607843137255,
+            0.933333333333333,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "grasping_frame",
+      "visuals": []
+    },
+    {
+      "name": "gripper_base",
+      "visuals": [
+        {
+          "origin_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "origin_rpy": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mesh": "Arm/gripper_base.obj",
+          "source_mesh": "package://armpi_fpv_description/meshes/gripper_base.STL",
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rgba": [
+            0.792156862745098,
+            0.819607843137255,
+            0.933333333333333,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "r_link",
+      "visuals": [
+        {
+          "origin_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "origin_rpy": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mesh": "Arm/r_link.obj",
+          "source_mesh": "package://armpi_fpv_description/meshes/r_link.STL",
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rgba": [
+            0.792156862745098,
+            0.819607843137255,
+            0.933333333333333,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "r_in_link",
+      "visuals": [
+        {
+          "origin_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "origin_rpy": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mesh": "Arm/r_in_link.obj",
+          "source_mesh": "package://armpi_fpv_description/meshes/r_in_link.STL",
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rgba": [
+            0.792156862745098,
+            0.819607843137255,
+            0.933333333333333,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "r_out_link",
+      "visuals": [
+        {
+          "origin_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "origin_rpy": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mesh": "Arm/r_out_link.obj",
+          "source_mesh": "package://armpi_fpv_description/meshes/r_out_link.STL",
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rgba": [
+            0.792156862745098,
+            0.819607843137255,
+            0.933333333333333,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "l_link",
+      "visuals": [
+        {
+          "origin_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "origin_rpy": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mesh": "Arm/l_link.obj",
+          "source_mesh": "package://armpi_fpv_description/meshes/l_link.STL",
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rgba": [
+            0.792156862745098,
+            0.819607843137255,
+            0.933333333333333,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "l_in_link",
+      "visuals": [
+        {
+          "origin_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "origin_rpy": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mesh": "Arm/l_in_link.obj",
+          "source_mesh": "package://armpi_fpv_description/meshes/l_in_link.STL",
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rgba": [
+            0.792156862745098,
+            0.819607843137255,
+            0.933333333333333,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "l_out_link",
+      "visuals": [
+        {
+          "origin_xyz": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "origin_rpy": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mesh": "Arm/l_out_link.obj",
+          "source_mesh": "package://armpi_fpv_description/meshes/l_out_link.STL",
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rgba": [
+            0.792156862745098,
+            0.819607843137255,
+            0.933333333333333,
+            1.0
+          ]
+        }
+      ]
+    }
+  ],
+  "joints": [
+    {
+      "origin_xyz": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "name": "base_joint",
+      "type": "fixed",
+      "parent": "base_footprint",
+      "child": "base_link",
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "mimic_joint": "",
+      "mimic_multiplier": 1.0,
+      "mimic_offset": 0.0
+    },
+    {
+      "origin_xyz": [
+        0.0,
+        0.0,
+        0.028505
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "name": "joint1",
+      "type": "revolute",
+      "parent": "base_link",
+      "child": "link1",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "mimic_joint": "",
+      "mimic_multiplier": 1.0,
+      "mimic_offset": 0.0,
+      "lower": -2.09,
+      "upper": 2.09
+    },
+    {
+      "origin_xyz": [
+        0.0,
+        0.0,
+        0.0361
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "name": "joint2",
+      "type": "revolute",
+      "parent": "link1",
+      "child": "link2",
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "mimic_joint": "",
+      "mimic_multiplier": 1.0,
+      "mimic_offset": 0.0,
+      "lower": -1.57,
+      "upper": 1.57
+    },
+    {
+      "origin_xyz": [
+        0.0,
+        0.0,
+        0.10048
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "name": "joint3",
+      "type": "revolute",
+      "parent": "link2",
+      "child": "link3",
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "mimic_joint": "",
+      "mimic_multiplier": 1.0,
+      "mimic_offset": 0.0,
+      "lower": -2.09,
+      "upper": 2.09
+    },
+    {
+      "origin_xyz": [
+        0.0,
+        0.0,
+        0.094714
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "name": "joint4",
+      "type": "revolute",
+      "parent": "link3",
+      "child": "link4",
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "mimic_joint": "",
+      "mimic_multiplier": 1.0,
+      "mimic_offset": 0.0,
+      "lower": -2.09,
+      "upper": 2.09
+    },
+    {
+      "origin_xyz": [
+        0.0,
+        -0.042169,
+        0.046483
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "name": "camera_joint",
+      "type": "fixed",
+      "parent": "link4",
+      "child": "camera_link",
+      "axis": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mimic_joint": "",
+      "mimic_multiplier": 1.0,
+      "mimic_offset": 0.0
+    },
+    {
+      "origin_xyz": [
+        0.0,
+        0.0,
+        0.05071
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "name": "joint5",
+      "type": "revolute",
+      "parent": "link4",
+      "child": "link5",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "mimic_joint": "",
+      "mimic_multiplier": 1.0,
+      "mimic_offset": 0.0,
+      "lower": -2.09,
+      "upper": 2.09
+    },
+    {
+      "origin_xyz": [
+        0.0,
+        0.0,
+        0.1126
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "name": "grasping_frame_joint",
+      "type": "fixed",
+      "parent": "link5",
+      "child": "grasping_frame",
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "mimic_joint": "",
+      "mimic_multiplier": 1.0,
+      "mimic_offset": 0.0
+    },
+    {
+      "origin_xyz": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "name": "gripper_base_joint",
+      "type": "fixed",
+      "parent": "link5",
+      "child": "gripper_base",
+      "axis": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "mimic_joint": "",
+      "mimic_multiplier": 1.0,
+      "mimic_offset": 0.0
+    },
+    {
+      "origin_xyz": [
+        0.01399,
+        -0.00748,
+        0.03255
+      ],
+      "origin_rpy": [
+        -1.5725,
+        0.81063,
+        0.0
+      ],
+      "name": "r_joint",
+      "type": "revolute",
+      "parent": "gripper_base",
+      "child": "r_link",
+      "axis": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "mimic_joint": "",
+      "mimic_multiplier": 1.0,
+      "mimic_offset": 0.0,
+      "lower": -1.57,
+      "upper": 1.57
+    },
+    {
+      "origin_xyz": [
+        0.00499,
+        -0.0075,
+        0.05152
+      ],
+      "origin_rpy": [
+        -1.5725,
+        0.81127,
+        0.0
+      ],
+      "name": "r_in_joint",
+      "type": "continuous",
+      "parent": "gripper_base",
+      "child": "r_in_link",
+      "axis": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "mimic_joint": "r_joint",
+      "mimic_multiplier": 1.0,
+      "mimic_offset": 0.0
+    },
+    {
+      "origin_xyz": [
+        -0.01908,
+        -0.02184,
+        0.0045
+      ],
+      "origin_rpy": [
+        -3.1413,
+        0.0,
+        -2.5695
+      ],
+      "name": "r_out_joint",
+      "type": "continuous",
+      "parent": "r_in_link",
+      "child": "r_out_link",
+      "axis": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "mimic_joint": "r_joint",
+      "mimic_multiplier": 1.0,
+      "mimic_offset": 0.0
+    },
+    {
+      "origin_xyz": [
+        -0.01401,
+        -0.00603,
+        0.03253
+      ],
+      "origin_rpy": [
+        1.5692,
+        1.149,
+        3.1416
+      ],
+      "name": "l_joint",
+      "type": "revolute",
+      "parent": "gripper_base",
+      "child": "l_link",
+      "axis": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "mimic_joint": "r_joint",
+      "mimic_multiplier": -1.0,
+      "mimic_offset": 0.0,
+      "lower": -3.14,
+      "upper": 3.14
+    },
+    {
+      "origin_xyz": [
+        -0.00502,
+        -0.006,
+        0.05152
+      ],
+      "origin_rpy": [
+        1.5719,
+        0.0,
+        3.1404
+      ],
+      "name": "l_in_joint",
+      "type": "continuous",
+      "parent": "gripper_base",
+      "child": "l_in_link",
+      "axis": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "mimic_joint": "r_joint",
+      "mimic_multiplier": -1.0,
+      "mimic_offset": 0.0
+    },
+    {
+      "origin_xyz": [
+        0.0027,
+        0.02888,
+        0.003
+      ],
+      "origin_rpy": [
+        -0.0,
+        0.0,
+        1.7582
+      ],
+      "name": "l_out_joint",
+      "type": "continuous",
+      "parent": "l_in_link",
+      "child": "l_out_link",
+      "axis": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "mimic_joint": "r_joint",
+      "mimic_multiplier": 1.0,
+      "mimic_offset": 0.0
+    }
+  ],
+  "mesh_coordinates": "Unity local metres: (-URDF Y, URDF Z, URDF X)",
+  "joint_coordinates": "Raw URDF ROS xyz/rpy/axis; origin then local joint rotation; axial signs require handedness conversion",
+  "package_directory": "armpi_fpv_descrption",
+  "package_uri": "armpi_fpv_description",
+  "mount_status": "provisional; FPV base and chassis mounting are not physically calibrated"
+}

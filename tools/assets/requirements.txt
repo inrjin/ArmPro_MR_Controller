@@ -1,0 +1,2 @@
+# Only STEP regeneration needs this package. Fetching, verification and arm conversion use the Python standard library.
+gmsh==4.15.2

@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "research_date": "2026-11-05",
+  "subject": "ArmPi FPV / ArmPi Pro gripper physical and software references",
+  "purpose": "Evidence only; no production calibration or geometry change",
+  "source_versions": {
+    "official_fpv_repository": "Hiwonder/ArmPi-FPV",
+    "official_fpv_commit": "5ab5b48bd79ab9ef58ac5fb388dd551cce493eed",
+    "backend_repository": "Ksyear/ArmPro_Cpp_ROS2",
+    "backend_reference_commit": "942a6feddd10eeabee421048f3e411d14b81d9a4",
+    "version_boundary": "Current Pro documentation, pinned FPV ROS1 source, and custom ROS2 backend are distinct references; installed hardware and firmware revision are unconfirmed."
+  },
+  "sources": {
+    "fpv_product": {
+      "url": "https://www.hiwonder.com/products/armpi-fpv",
+      "authority": "manufacturer"
+    },
+    "fpv_dimensions": {
+      "url": "https://cdn.shopify.com/s/files/1/0084/2799/5187/files/11.3_6a8c0dc3-03ec-4739-a7a0-ee610571c619.jpg?v=1699266103",
+      "authority": "manufacturer product dimensional drawing",
+      "verification": "Downloaded original image and visually inspected dimension arrows and labels",
+      "bytes": 48753,
+      "sha256": "74fc4128bae1c2cf624ff9e785593f42dab7582685cd7ace56668a4db3c68cf5"
+    },
+    "pro_introduction": {
+      "url": "https://docs.hiwonder.com/projects/ArmPi_Pro/en/latest/docs/1_read_before_studying.html",
+      "authority": "manufacturer documentation"
+    },
+    "pro_ros_opencv": {
+      "url": "https://docs.hiwonder.com/projects/ArmPi_Pro/en/latest/docs/14_ros_opencv.html",
+      "authority": "manufacturer tutorial",
+      "software_context": "ROS1 rospy examples in armpi_pro; application commands, not mechanical end-stop calibration"
+    },
+    "official_servo_config": {
+      "url": "https://github.com/Hiwonder/ArmPi-FPV/blob/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/hiwonder_servo_controllers/config/hiwonder_servo_controller.yaml#L57",
+      "git_blob_sha1": "2478d01a87dc521793d841fd8de08acce764fb0a"
+    },
+    "official_position_controller": {
+      "url": "https://github.com/Hiwonder/ArmPi-FPV/blob/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/hiwonder_servo_controllers/src/hiwonder_servo_controllers/joint_position_controller.py",
+      "git_blob_sha1": "c55075f793ce882ca3b7e5bdb287fa6b1cfd8806"
+    },
+    "official_joint_controller": {
+      "url": "https://github.com/Hiwonder/ArmPi-FPV/blob/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/hiwonder_servo_controllers/src/hiwonder_servo_controllers/joint_controller.py#L55",
+      "git_blob_sha1": "82e74fb23f740436ba02924d414e7d8138b4cfa8"
+    },
+    "official_joint_state_publisher": {
+      "url": "https://github.com/Hiwonder/ArmPi-FPV/blob/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/hiwonder_servo_controllers/scripts/joint_state_publisher.py",
+      "git_blob_sha1": "9661c88a73228fbd7120b594d59621b0b4b3438a"
+    },
+    "official_sorting": {
+      "url": "https://github.com/Hiwonder/ArmPi-FPV/blob/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/object_sorting/scripts/sorting.py#L480",
+      "git_blob_sha1": "eeff3eb7f8284ae18be2b55638df6ce8cd4f44f2"
+    },
+    "official_urdf": {
+      "url": "https://github.com/Hiwonder/ArmPi-FPV/blob/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/urdf/armpi_fpv.urdf#L495",
+      "local_path": ".local/robot_assets/source/arm/armpi_fpv_descrption/urdf/armpi_fpv.urdf"
+    },
+    "backend_conversions": {
+      "url": "https://github.com/Ksyear/ArmPro_Cpp_ROS2/blob/942a6feddd10eeabee421048f3e411d14b81d9a4/ros2_ws/src/armpi_hardware/src/conversions.cpp#L84",
+      "local_path": ".local/ArmPro_Cpp_ROS2/ros2_ws/src/armpi_hardware/src/conversions.cpp"
+    },
+    "backend_config": {
+      "url": "https://github.com/Ksyear/ArmPro_Cpp_ROS2/blob/942a6feddd10eeabee421048f3e411d14b81d9a4/ros2_ws/src/armpi_bringup/config/armpi.yaml#L126",
+      "local_path": ".local/ArmPro_Cpp_ROS2/ros2_ws/src/armpi_bringup/config/armpi.yaml"
+    }
+  },
+  "confirmed_references": {
+    "nominal_inner_jaw_opening_mm": {"value": 55, "source": "fpv_dimensions", "kind": "manufacturer_dimension"},
+    "outer_jaw_width_mm": {"value": 96, "source": "fpv_dimensions", "kind": "manufacturer_dimension"},
+    "pro_uses_fpv_arm_and_removable_chassis": {"value": true, "source": "pro_introduction"},
+    "official_r_joint_controller": {
+      "servo_id": 1,
+      "init_pulse": 700,
+      "min_pulse": 0,
+      "max_pulse": 1000,
+      "flipped": false,
+      "angle_range_degrees": 240,
+      "sources": ["official_servo_config", "official_position_controller", "official_joint_controller"]
+    },
+    "official_urdf_r_joint_limits_rad": {"lower": -1.57, "upper": 1.57, "source": "official_urdf"},
+    "official_joint_state_publisher_clamps_to_urdf_limits": {"value": false, "source": "official_joint_state_publisher"},
+    "backend_defaults": {
+      "joint_angle_center_pulse": 500,
+      "gripper_open_pulse": 75,
+      "gripper_close_pulse": 450,
+      "normalization": "clamp((pulse - 75) / (450 - 75), 0, 1)",
+      "sources": ["backend_conversions", "backend_config"],
+      "physical_endpoint_validation": "not established by these public references"
+    }
+  },
+  "application_examples": [
+    {"source": "pro_ros_opencv", "section": "8.6 Face Recognition", "servo_id": 1, "open_pulse": 200, "close_pulse": 500},
+    {"source": "pro_ros_opencv", "section": "8.8 Intelligent Picking", "servo_id": 1, "open_pulse": 120, "close_pulse": 450},
+    {"source": "pro_ros_opencv", "section": "8.9 Intelligent Transport", "servo_id": 1, "initial_open_pulse": 120, "release_pulse": 150},
+    {"source": "official_sorting", "section": "sorting.py grasp configuration", "pre_grasp_pulse": 200, "grasp_pulse": 560}
+  ],
+  "derived_arithmetic": {
+    "status": "reference conversion only; not a physical jaw calibration",
+    "rounding_note": "Official Python uses 3.1415926; expressions here use mathematical pi for explanatory arithmetic.",
+    "backend_r_rad": "(pulse - 500) * pi / 750",
+    "official_controller_q_rad": "(pulse - 700) * pi / 750",
+    "official_from_backend_rad": "backend_r - 200 * pi / 750",
+    "reference_offset_rad": -0.8377580409572782,
+    "examples": [
+      {"pulse": 75, "backend_r_rad": -1.780235837034216, "official_controller_q_rad": -2.6179938779914944},
+      {"pulse": 120, "backend_r_rad": -1.5917402778188285, "official_controller_q_rad": -2.4294983187761066},
+      {"pulse": 150, "backend_r_rad": -1.4660765716752366, "official_controller_q_rad": -2.303834612632515},
+      {"pulse": 200, "backend_r_rad": -1.2566370614359172, "official_controller_q_rad": -2.0943951023931953},
+      {"pulse": 450, "backend_r_rad": -0.20943951023931956, "official_controller_q_rad": -1.0471975511965976},
+      {"pulse": 500, "backend_r_rad": 0.0, "official_controller_q_rad": -0.8377580409572782},
+      {"pulse": 560, "backend_r_rad": 0.2513274122871834, "official_controller_q_rad": -0.5864306286700947},
+      {"pulse": 700, "backend_r_rad": 0.8377580409572782, "official_controller_q_rad": 0.0}
+    ],
+    "urdf_mismatch": "Official documented open pulses 120 and 200 map below the official URDF lower limit -1.57 rad under the official controller conversion. A change of zero reference alone does not resolve physical mesh articulation."
+  },
+  "not_established": [
+    "Pulse 75 produces a 55 mm physical opening",
+    "Any complete or linear pulse-to-gap-mm curve",
+    "URDF r_joint zero is the physically fully closed state",
+    "The candidate visual angle range [-1.4, 0] is factory calibrated",
+    "The 700-based controller angle can be applied directly to all URDF meshes across every operating pulse",
+    "The user's exact hardware revision, servo deviations, firmware version, or measured jaw endpoints",
+    "An openly downloadable authoritative Pro calibration package in the inspected order-gated public materials"
+  ],
+  "implementation_policy": {
+    "production_endpoints_changed": false,
+    "backend_open_close_pulses_preserved": [75, 450],
+    "visualGripperMappingEnabled": false,
+    "apply_700_based_conversion_automatically": false,
+    "stretch_meshes_to_nominal_opening": false,
+    "ask_user_for_numbers_instead_of_research": false,
+    "access_restrictions_bypassed": false
+  }
+}

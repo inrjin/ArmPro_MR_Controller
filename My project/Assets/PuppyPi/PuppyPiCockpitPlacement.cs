@@ -14,6 +14,7 @@ namespace PuppyPi
         public BallGripInput input;
         public Vector3 handleOffsetMeters = new Vector3(0.065f, 0, 0.008f);
         public Vector3 handleSizeMeters = new Vector3(0.025f, 0.09f, 0.025f);
+        public float captionFacingYawDegrees = 180;
         public Transform HandleRoot => _handleRoot != null ? _handleRoot.transform : null;
         public Grabbable HandleGrabbable => _handleGrab;
         public bool IsGrabbed => _selected && isActiveAndEnabled && _handleRoot != null && _handleRoot.activeInHierarchy;
@@ -101,7 +102,7 @@ namespace PuppyPi
             var label = new GameObject("Move console label", typeof(RectTransform), typeof(Canvas));
             label.transform.SetParent(_handleRoot.transform, false);
             label.transform.localPosition = new Vector3(0, handleOffsetMeters.y, handleOffsetMeters.z + 0.035f);
-            label.transform.localRotation = Quaternion.Euler(90, 0, 0);
+            label.transform.localRotation = Quaternion.Euler(90, 0, 0) * Quaternion.Euler(0, captionFacingYawDegrees, 0);
             label.transform.localScale = Vector3.one * 0.001f;
             ((RectTransform)label.transform).sizeDelta = new Vector2(145, 28);
             label.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;

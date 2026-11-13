@@ -1,0 +1,456 @@
+{
+  "schema_version": 1,
+  "arm": {
+    "repository": "https://github.com/Hiwonder/ArmPi-FPV",
+    "commit": "5ab5b48bd79ab9ef58ac5fb388dd551cce493eed",
+    "original_units": "metres",
+    "source_directory": "arm/armpi_fpv_descrption",
+    "declared_package": "armpi_fpv_description",
+    "directory_spelling_preserved": "armpi_fpv_descrption",
+    "declared_license": "BSD",
+    "files": [
+      {
+        "path": "src/armpi_fpv_descrption/CMakeLists.txt",
+        "bytes": 285,
+        "git_blob_sha1": "2afd483516a983000add463d2b04781c6b9d456b",
+        "sha256": "5f83254ee5d20eea2065660ecbef56923942bf1dd4798af81eb53281dae0cf22",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/CMakeLists.txt"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/launch/display.launch",
+        "bytes": 494,
+        "git_blob_sha1": "90e46b979bcf0404b037714d68f95259473a80b7",
+        "sha256": "bc82bfb98c695bd727f0bb5b9e34f55d5e6fae37a43f3525d29819b229435582",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/launch/display.launch"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/launch/gazebo.launch",
+        "bytes": 549,
+        "git_blob_sha1": "1c59e4ae160ec692c43c8c3b527ab05fab8c316c",
+        "sha256": "98d429e2ea7705c0209546626972fc113a6cbb2489ac9ca0a0759dd3c7e43a73",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/launch/gazebo.launch"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/meshes/base_link.STL",
+        "bytes": 1586084,
+        "git_blob_sha1": "a8a948b862c1bd440ae2e5ec3ccd70132bf48c88",
+        "sha256": "382e78a6ef9786507fbd30f69d55970d264771f7415c09f931b4899a7d076f8b",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/meshes/base_link.STL"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/meshes/camera_link.STL",
+        "bytes": 1394484,
+        "git_blob_sha1": "9ed6d1c0f18bfb015373c73916fa60f6e81cef68",
+        "sha256": "562ada76e1cf4f6186c10166d03a5b46f609e233d4e87401d2fd2a4d96af7313",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/meshes/camera_link.STL"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/meshes/gripper_base.STL",
+        "bytes": 1056284,
+        "git_blob_sha1": "cd57b64d0fdcc3f4b39e6b108b210ff309f89662",
+        "sha256": "d59d4cff9e5bdb278c1d3012f5806467d472750f0aca3cdcc007c47ed24d8d0e",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/meshes/gripper_base.STL"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/meshes/l_in_link.STL",
+        "bytes": 35884,
+        "git_blob_sha1": "ab2133cae10c4fec2f0f3eb72fc987312c6e5dc1",
+        "sha256": "9e42caa638039ea80cd8087f2e8345ed213f2e52ea3ad02805450b6cb6e9d429",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/meshes/l_in_link.STL"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/meshes/l_link.STL",
+        "bytes": 86284,
+        "git_blob_sha1": "982bdbc14378e093b0a6ae4e8ecbdbb2c8a823f0",
+        "sha256": "cf085216ec6284bba5bfec3bc5797160b0d7bbd8d4f94a4b41ec5395a0f5189e",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/meshes/l_link.STL"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/meshes/l_out_link.STL",
+        "bytes": 195384,
+        "git_blob_sha1": "a5d3f8b8d940a8027201a81e9f268ca16143f04e",
+        "sha256": "fd5cca21e4f2f5bfb8c06e782c3716a08c1a928937777ee9b081f9a7e2856232",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/meshes/l_out_link.STL"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/meshes/link1.STL",
+        "bytes": 1837684,
+        "git_blob_sha1": "b37a26062727639cfe53ef164ca85ec3b7ea1c3e",
+        "sha256": "106e4572bbed387e1100a731064e2d04bb9d06fd2d44fa389cf0ddb6acccdad4",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/meshes/link1.STL"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/meshes/link2.STL",
+        "bytes": 1097784,
+        "git_blob_sha1": "a3275579d260aa18b52a85320782d124f322baf5",
+        "sha256": "d2e3b21d0fd7c04dbcb994c437ba81c4c00459199dda9bfa5a7a15fcffddd9d0",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/meshes/link2.STL"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/meshes/link3.STL",
+        "bytes": 2364984,
+        "git_blob_sha1": "a991a74d6b68a76db5b44ec67d19d59749192077",
+        "sha256": "baf0bdad449aaa4f37669376e9ab6e33fd57596c59801ddbc507633027dd4514",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/meshes/link3.STL"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/meshes/link4.STL",
+        "bytes": 783384,
+        "git_blob_sha1": "770c0aa7cdc0058eba8c1cd2bd046e661fc773ac",
+        "sha256": "a1709fdfb6224217e2baf57823c8f04af9af4de214b0021019e2da0a0e6f5246",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/meshes/link4.STL"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/meshes/link5.STL",
+        "bytes": 115284,
+        "git_blob_sha1": "4d2952daa77f79d46a06e5ecc458175dad76204d",
+        "sha256": "78717af72c41ec11e0a4b7f08b5f3377b6eddb02ccfd1e358bccb29441bfd949",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/meshes/link5.STL"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/meshes/r_in_link.STL",
+        "bytes": 32284,
+        "git_blob_sha1": "31ae2a6198dfd5da9b5e619c17e2fb3cd8ab5027",
+        "sha256": "aec53d555908a483c6f1da62d8deb367d6a7cfcd70bcd607532fc8fa6658b630",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/meshes/r_in_link.STL"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/meshes/r_link.STL",
+        "bytes": 55784,
+        "git_blob_sha1": "a72bac0d7b4fed5f57feb9361ff29d9f85816bf7",
+        "sha256": "6c776627e2870bdd881fc41bd37a9531d87edeb812fbdd9d42c7ff74f6e9c3d2",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/meshes/r_link.STL"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/meshes/r_out_link.STL",
+        "bytes": 201384,
+        "git_blob_sha1": "4add089d9f9b32778184cb34a27c14b2de738cd3",
+        "sha256": "874dba48022ad4ddcd307496c5df4a19e0c456873cd0ce6b8b63bd5394c5fa9f",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/meshes/r_out_link.STL"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/package.xml",
+        "bytes": 647,
+        "git_blob_sha1": "3f9684cc3e8fc2df8ae5dea745ec1f2dcdc1cb6d",
+        "sha256": "e9d824b880402396aaa92b82861ee441077a5e3b5db64cf862fb04031639e2d1",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/package.xml"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/urdf.rviz",
+        "bytes": 6285,
+        "git_blob_sha1": "6b99227ed88da7760d1d06d574644da5334fe48c",
+        "sha256": "fd9a14023334bc2901cf0800b7c7c90f0f3ddf044e977412671702dd230e117d",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/urdf.rviz"
+      },
+      {
+        "path": "src/armpi_fpv_descrption/urdf/armpi_fpv.urdf",
+        "bytes": 18089,
+        "git_blob_sha1": "aeb495115d311ee3f8f288eb22b2e7edd1aaf45d",
+        "sha256": "f8dc5cc70debfc33cece84c1416c73bf575c8e30c8ffc45e49d01050661ab571",
+        "source_url": "https://raw.githubusercontent.com/Hiwonder/ArmPi-FPV/5ab5b48bd79ab9ef58ac5fb388dd551cce493eed/src/armpi_fpv_descrption/urdf/armpi_fpv.urdf"
+      }
+    ]
+  },
+  "chassis": {
+    "schema_version": 1,
+    "file_id": "1Q-_Cj_QCy6KMw5whQZypYPddr5NELX1o",
+    "file_name": "Mecanum-Wheel Chassis.stp",
+    "bytes": 111028417,
+    "sha256": "68b44f2bb2bd043cdd185635d7735bb6160eb348ce56df14e4507b0d24419229",
+    "source_url": "https://drive.usercontent.google.com/download?id=1Q-_Cj_QCy6KMw5whQZypYPddr5NELX1o&export=download&confirm=t",
+    "official_documentation": "https://docs.hiwonder.com/projects/Black-Mecanum-Wheel-Chassis/en/latest/",
+    "units": "mm",
+    "solids": 255,
+    "gmsh_version": "4.15.2",
+    "tight_bounds_mm": [
+      -127.055475124461,
+      -137.40960150667217,
+      -46.98028349958695,
+      129.117799754747,
+      159.58726721081416,
+      50.29180460702086
+    ],
+    "approved_preview_cache": {
+      "file": "Mecanum_Chassis_Unity.obj",
+      "sha256": "e63684f8db00bf0c8295d9cad5955f41e4e533880ee9ed730d2de656e65b0011",
+      "triangles": 341428,
+      "source_to_output": "((X-cx)*0.001,(Z-minZ)*0.001,-(Y-cy)*0.001)"
+    },
+    "front_convention": "CAD -Y is provisional display front (+Unity Z); hardware front and motor IDs unverified",
+    "licensing": "Public manufacturer download; separate CAD redistribution license not located; no publication is performed",
+    "source_file": "chassis/Mecanum-Wheel_Chassis.stp"
+  },
+  "publication": "No remote publication or redistribution performed; CAD license remains unconfirmed",
+  "conversion": {
+    "pipeline_version": 1,
+    "python_version": "3.9.6",
+    "pipeline_sha256": "4738aa18a2e1ff80e035dcc5e6c9024ff38276dfabc614e7e662da09e61a5a09",
+    "python": "standard library; Gmsh 4.15.2 for STEP regeneration",
+    "arm": {
+      "meshes": [
+        {
+          "source_triangles": 31720,
+          "degenerate_triangles_skipped": 0,
+          "file": "base_link.obj",
+          "vertices": 15672,
+          "triangles": 31720,
+          "bounds": [
+            -0.0715095401,
+            -0.0039467625,
+            -0.088606976,
+            0.2169201076,
+            0.0480555445,
+            0.0884664431
+          ],
+          "sha256": "4f60ff48b0d00aa1c3d6a9518d3861735bbc2922296b1aaa286249979b73fc10"
+        },
+        {
+          "source_triangles": 27888,
+          "degenerate_triangles_skipped": 0,
+          "file": "camera_link.obj",
+          "vertices": 13922,
+          "triangles": 27888,
+          "bounds": [
+            -0.0388494506,
+            -0.0321542695,
+            -0.0191929564,
+            0.0185687747,
+            0.0149658257,
+            0.0194070116
+          ],
+          "sha256": "f475a0e14f20accaccc4428ce1e04f9b78fae2139385cb48cf9b5f9eef4c2ca4"
+        },
+        {
+          "source_triangles": 21124,
+          "degenerate_triangles_skipped": 0,
+          "file": "gripper_base.obj",
+          "vertices": 10488,
+          "triangles": 21124,
+          "bounds": [
+            -0.0434323363,
+            0.005526816,
+            -0.0237499196,
+            0.0110148396,
+            0.0565331914,
+            0.0318957232
+          ],
+          "sha256": "b08a13c82e35d04e74ebe5a7b2359ad1182a75d1db7c0a845de53abf9d860906"
+        },
+        {
+          "source_triangles": 716,
+          "degenerate_triangles_skipped": 0,
+          "file": "l_in_link.obj",
+          "vertices": 354,
+          "triangles": 716,
+          "bounds": [
+            -0.0323678777,
+            -0.001500058,
+            -0.0034956471,
+            0.0034935549,
+            0.0105000585,
+            0.0061928323
+          ],
+          "sha256": "845b70251cf0e7a7bea99d6422283dc2c5e85c6601240da76b2e396fe391227b"
+        },
+        {
+          "source_triangles": 1724,
+          "degenerate_triangles_skipped": 0,
+          "file": "l_link.obj",
+          "vertices": 856,
+          "triangles": 1724,
+          "bounds": [
+            -0.0192821454,
+            -0.0015003259,
+            -0.0302325729,
+            0.0154281473,
+            0.0015003668,
+            0.0154593848
+          ],
+          "sha256": "46a94857d7883a9dc39766bc35e0b12fe41a85f3c8e2c736726561c6ec086e24"
+        },
+        {
+          "source_triangles": 3906,
+          "degenerate_triangles_skipped": 0,
+          "file": "l_out_link.obj",
+          "vertices": 1804,
+          "triangles": 3906,
+          "bounds": [
+            -0.0049880045,
+            -0.0021075606,
+            -0.0253010597,
+            0.0102953222,
+            0.0049658953,
+            0.0366419367
+          ],
+          "sha256": "b617b0f5b63c277e0c2a2a4af9c0cfa6a30802169089324dc67a5fa1a03a6bc2"
+        },
+        {
+          "source_triangles": 36752,
+          "degenerate_triangles_skipped": 0,
+          "file": "link1.obj",
+          "vertices": 18159,
+          "triangles": 36752,
+          "bounds": [
+            -0.0474683158,
+            1.6e-09,
+            -0.0474888645,
+            0.0474639274,
+            0.0461704358,
+            0.0474888645
+          ],
+          "sha256": "3a085dd5ec35ac75042be4332e73f938a3ac65f91aca660bf0bade2d46e3252c"
+        },
+        {
+          "source_triangles": 21954,
+          "degenerate_triangles_skipped": 0,
+          "file": "link2.obj",
+          "vertices": 10767,
+          "triangles": 21954,
+          "bounds": [
+            -0.0160357449,
+            -0.0134668676,
+            -0.0283413846,
+            0.0160822477,
+            0.1174754575,
+            0.0287559908
+          ],
+          "sha256": "7e4e6a0bc808c6dc33922ed6a5e2aa55ffcb2e811f40dc8d6f81b62e11b6d83a"
+        },
+        {
+          "source_triangles": 47298,
+          "degenerate_triangles_skipped": 0,
+          "file": "link3.obj",
+          "vertices": 23543,
+          "triangles": 47298,
+          "bounds": [
+            -0.0115101198,
+            -0.0106566539,
+            -0.0189889241,
+            0.0114950677,
+            0.105372712,
+            0.0136141013
+          ],
+          "sha256": "1a528e5906bfa40a1a25375b6262747f95911dc0620f6ec03d2f57c8f6016d76"
+        },
+        {
+          "source_triangles": 15666,
+          "degenerate_triangles_skipped": 0,
+          "file": "link4.obj",
+          "vertices": 7721,
+          "triangles": 15666,
+          "bounds": [
+            -0.0345106684,
+            -0.0124962833,
+            -0.0205879342,
+            0.0124893226,
+            0.0514987223,
+            0.0210120548
+          ],
+          "sha256": "963cf279cb214f18ab5f1c22ef482d493d17d10bdaa55a8ac14118c74cc2e508"
+        },
+        {
+          "source_triangles": 2304,
+          "degenerate_triangles_skipped": 0,
+          "file": "link5.obj",
+          "vertices": 1144,
+          "triangles": 2304,
+          "bounds": [
+            -0.0100016342,
+            -1.6342e-06,
+            -0.0099837771,
+            0.0099993004,
+            0.0055037192,
+            0.0099822292
+          ],
+          "sha256": "2c0a357a918cd2c24b4549233c1d9e54f2c5782ff9e086bd86d90531346353e2"
+        },
+        {
+          "source_triangles": 644,
+          "degenerate_triangles_skipped": 0,
+          "file": "r_in_link.obj",
+          "vertices": 318,
+          "triangles": 644,
+          "bounds": [
+            -0.003476152,
+            -5.63e-08,
+            -0.0225785971,
+            0.0253142696,
+            0.0120000588,
+            0.0034972939
+          ],
+          "sha256": "02dcf9bb2132e6b6bbacba3a2967afc8886a158ac64121a55a2ecaaaa02148e0"
+        },
+        {
+          "source_triangles": 1114,
+          "degenerate_triangles_skipped": 0,
+          "file": "r_link.obj",
+          "vertices": 551,
+          "triangles": 1114,
+          "bounds": [
+            -0.0154420715,
+            -2.318e-07,
+            -0.0240611732,
+            0.0268248953,
+            0.0030002338,
+            0.0130421389
+          ],
+          "sha256": "09b08380c1955211469f5b3d13803d2ea31875be04d10eea7851a8a34ab081a2"
+        },
+        {
+          "source_triangles": 4026,
+          "degenerate_triangles_skipped": 0,
+          "file": "r_out_link.obj",
+          "vertices": 1863,
+          "triangles": 4026,
+          "bounds": [
+            -0.0049880072,
+            -0.0049659237,
+            -0.0253010616,
+            0.0102953296,
+            0.0021075425,
+            0.0366334394
+          ],
+          "sha256": "f7e41efb26c9aa690976c601d47c8bad126f3fbfe8a718d999ac267c514a13b4"
+        }
+      ],
+      "units": "metres unchanged",
+      "source_to_unity": "(-Y,Z,X)",
+      "source_to_unity_matrix": [
+        [
+          0,
+          -1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          1
+        ]
+      ],
+      "visual_origins_baked": false,
+      "triangle_count": 216836
+    },
+    "chassis": {
+      "manifest": "chassis_groups.json",
+      "converter": {
+        "converter": "Gmsh 4.15.2",
+        "mode": "verified approved mesh cache",
+        "preview_sha256": "e63684f8db00bf0c8295d9cad5955f41e4e533880ee9ed730d2de656e65b0011"
+      }
+    }
+  }
+}

@@ -230,7 +230,7 @@ namespace PuppyPi
             {
                 _texture = new Texture2D(2, 2, TextureFormat.RGB24, false)
                 {
-                    name = "PuppyPi camera",
+                    name = "ArmPi camera",
                     wrapMode = TextureWrapMode.Clamp,
                     filterMode = FilterMode.Bilinear
                 };

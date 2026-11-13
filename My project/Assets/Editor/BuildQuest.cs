@@ -9,7 +9,10 @@ using UnityEngine;
 
 public static class BuildQuest
 {
-    [MenuItem("PuppyPi/Build Quest development APK")]
+    public const string ApplicationId = "com.inrjin.armpromr";
+    public const string ProductName = "ArmPro MR Controller";
+
+    [MenuItem("ArmPi/Build Quest development APK")]
     public static void Build()
     {
         ConfigureNetworkAccess();
@@ -33,10 +36,13 @@ public static class BuildQuest
         if ((int)PlayerSettings.Android.minSdkVersion < 32)
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel32;
         PlayerSettings.Android.forceInternetPermission = true;
-        PlayerSettings.Android.useAPKExpansionFiles = false;
+        PlayerSettings.Android.splitApplicationBinary = false;
         var appId = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
-        if (string.IsNullOrEmpty(appId) || appId.StartsWith("com.UnityTechnologies."))
-            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.inrjin.puppypimr");
+        if (string.IsNullOrWhiteSpace(appId) || appId.StartsWith("com.UnityTechnologies.") ||
+            appId.StartsWith("com.Unity-Technologies.") || appId == "com.inrjin.puppypimr")
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, ApplicationId);
+        if (string.IsNullOrWhiteSpace(PlayerSettings.productName) || PlayerSettings.productName == "My project")
+            PlayerSettings.productName = ProductName;
 
         EditorUserBuildSettings.buildAppBundle = false;
         EditorUserBuildSettings.exportAsGoogleAndroidProject = false;
@@ -47,7 +53,7 @@ public static class BuildQuest
             throw new BuildFailedException("Add the cockpit scene to the build scene list first.");
 
         AssetDatabase.SaveAssets();
-        string output = Path.GetFullPath(Path.Combine(Application.dataPath, "../../.local/quest/PuppyPiQuest.apk"));
+        string output = Path.GetFullPath(Path.Combine(Application.dataPath, "../../.local/quest/ArmProQuest.apk"));
         Directory.CreateDirectory(Path.GetDirectoryName(output));
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
@@ -59,7 +65,7 @@ public static class BuildQuest
         if (report.summary.result != BuildResult.Succeeded)
             throw new BuildFailedException($"Quest APK build failed: {report.summary.result}, {report.summary.totalErrors} errors.");
 
-        Debug.Log($"PUPPYPI_QUEST_BUILD_SUCCEEDED: {output} ({report.summary.totalSize} bytes)");
+        Debug.Log($"ARMPI_QUEST_BUILD_SUCCEEDED: {output} ({report.summary.totalSize} bytes)");
     }
 
     public static void ConfigureNetworkAccess()

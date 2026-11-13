@@ -12,7 +12,6 @@ namespace PuppyPi
     // controller transform. Grabbing the rim cannot move the robot joystick.
     public sealed class PuppyPiFloatingScreen : MonoBehaviour
     {
-        public PuppyPiRobotController controller;
         public Transform head;
         [Range(0.1f, 1f)] public float minimumScale = 0.35f;
         [Range(1f, 4f)] public float maximumScale = 2f;
@@ -36,23 +35,20 @@ namespace PuppyPi
         private bool _lastGrabbed;
         private int _lastWidth, _lastHeight;
 
-        public void ShowAndRecenter()
+        public void ShowAndRecenter() => ShowAndRecenter(ResolveHead());
+
+        public void ShowAndRecenter(Transform viewer)
         {
             EnsureWindow();
             // Disabling the Grabbable cancels existing selections before its
             // grab offsets become invalid after recentering.
             _screenRoot.SetActive(false);
-            Transform viewer = ResolveHead();
-            Vector3 origin = viewer != null ? viewer.position : transform.position;
-            Vector3 forward = viewer != null ? Vector3.ProjectOnPlane(viewer.forward, Vector3.up) : Vector3.forward;
-            if (forward.sqrMagnitude < 0.001f) forward = Vector3.forward;
-            forward.Normalize();
-            Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
-            Vector3 position = origin + forward * 0.68f - right * 0.42f - Vector3.up * 0.08f;
+            if (!ArmPiModelPlacement.TryGetHeadFrame(viewer, out Vector3 origin, out Vector3 forward, out Vector3 right))
+            { origin = transform.position; forward = Vector3.forward; right = Vector3.right; }
+            Vector3 position = origin + forward * 0.58f - right * 0.42f - Vector3.up * 0.05f;
             _screenRoot.transform.SetPositionAndRotation(position, Quaternion.LookRotation(position - origin, Vector3.up));
             _screenRoot.SetActive(true);
             Physics.SyncTransforms();
-            RefreshFromController();
         }
 
         // A display-only entry point, also useful when previewing a stored frame.
@@ -95,22 +91,16 @@ namespace PuppyPi
         private void LateUpdate()
         {
             if (!IsVisible) return;
-            RefreshFromController();
             bool grabbed = IsGrabbed;
             if (grabbed == _lastGrabbed) return;
             _lastGrabbed = grabbed;
             foreach (Image rim in _rim) rim.color = grabbed ? new Color(0.12f, 0.65f, 0.8f, 1) : new Color(0.08f, 0.25f, 0.32f, 1);
         }
 
-        private void RefreshFromController()
-        {
-            if (controller != null) SetFrame(controller.CameraTexture, controller.CameraLive, controller.CameraFrameAgeSeconds, controller.CameraStatus);
-        }
-
         private void EnsureWindow()
         {
             if (_screenRoot != null) return;
-            _screenRoot = new GameObject("PuppyPi floating camera screen");
+            _screenRoot = new GameObject("ArmPi floating camera screen");
             _screenRoot.SetActive(false);
             var body = _screenRoot.AddComponent<Rigidbody>();
             body.useGravity = false;
