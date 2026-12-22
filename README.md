@@ -1,5 +1,7 @@
 # ArmPro MR Controller
 
+한국어 | [日本語](README.ja.md)
+
 ArmPi Pro를 Quest에서 조작하는 Unity 프로젝트다. 기본 콘솔은 StickGrip이며 손 추적과 컨트롤러를 모두 지원한다.
 
 ## 시작
